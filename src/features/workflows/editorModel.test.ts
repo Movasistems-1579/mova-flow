@@ -27,12 +27,13 @@ describe('editorModel', () => {
       expect(editorIssues(seed)).toEqual([])
       expect(validateWorkflow(toDefinition(seed))).toEqual([])
     }
-    // Todos os templates genéricos executam com a própria entrada de exemplo.
+    // Todos os templates genéricos executam com a própria entrada de exemplo;
+    // os que têm espera/aprovação pausam aguardando, como devem.
     for (const seed of seeds) {
       const input = parseKeyValues(seed.sampleInputText)
       expect(input.errors).toEqual([])
       const result = await executeWorkflow(toDefinition(seed), { input: input.values })
-      expect(result.status).toBe('succeeded')
+      expect(['succeeded', 'waiting', 'waiting_approval']).toContain(result.status)
     }
     const triagem = seeds[0]
     const alto = await executeWorkflow(toDefinition(triagem), { input: { valor_potencial: 8500 } })

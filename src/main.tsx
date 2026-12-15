@@ -7,7 +7,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><
 // PWA: service worker só no build de produção, nunca em dev.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
       // Sem service worker o app continua funcionando online; nada quebra.
     })
   })

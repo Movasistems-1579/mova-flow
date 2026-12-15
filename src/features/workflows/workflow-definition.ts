@@ -2,6 +2,8 @@ export type WorkflowNodeType =
   | 'manual_trigger'
   | 'set_values'
   | 'condition'
+  | 'approval'
+  | 'wait'
   | 'finish'
 
 export interface WorkflowNode {

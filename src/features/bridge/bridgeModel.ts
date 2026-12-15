@@ -245,7 +245,7 @@ export interface BridgeRule {
   updatedAt: string
 }
 
-export type BridgeEventStatus = 'recebido' | 'roteado' | 'executado' | 'ignorado' | 'erro'
+export type BridgeEventStatus = 'recebido' | 'roteado' | 'executado' | 'ignorado' | 'erro' | 'rejeitado'
 
 export const BRIDGE_STATUS_LABELS: Record<BridgeEventStatus, string> = {
   recebido: 'Recebido',
@@ -253,10 +253,15 @@ export const BRIDGE_STATUS_LABELS: Record<BridgeEventStatus, string> = {
   executado: 'Executado (simulado)',
   ignorado: 'Ignorado',
   erro: 'Erro',
+  rejeitado: 'Rejeitado (envelope inválido)',
 }
 
 export interface BridgeEventRecord {
   id: string
+  /** Id do evento na origem (envelope), chave de idempotência. */
+  externalId?: string | null
+  workspaceId?: string | null
+  occurredAt?: string | null
   eventType: BridgeEventType
   source: BridgeSystem
   receivedAt: string

@@ -99,8 +99,33 @@ export function validateWorkflow(
 
   for (const node of definition.nodes) {
     if (node.type === 'manual_trigger' && node.id !== triggers[0]?.id) continue
-    if (!['manual_trigger', 'set_values', 'condition', 'finish'].includes(node.type)) {
+    if (!['manual_trigger', 'set_values', 'condition', 'approval', 'wait', 'finish'].includes(node.type)) {
       issues.push({ code: 'UNSUPPORTED_NODE', message: 'Tipo de nó não suportado no MVP.', nodeId: node.id })
+    }
+  }
+
+  for (const node of definition.nodes) {
+    if (node.type === 'approval') {
+      const title = node.config.title
+      if (typeof title !== 'string' || !title.trim())
+        issues.push({ code: 'APPROVAL_TITLE', message: 'A etapa de aprovação precisa de um título claro do que será aprovado.', nodeId: node.id })
+    }
+    if (node.type === 'wait') {
+      const mode = node.config.mode
+      if (mode === 'until_time') {
+        const until = node.config.untilTime
+        if (typeof until !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(until))
+          issues.push({ code: 'WAIT_UNTIL_TIME', message: 'A espera até horário precisa de um horário válido (HH:MM).', nodeId: node.id })
+      } else if (mode === 'duration' || mode === 'business_days' || mode === undefined) {
+        const amount = node.config.amount
+        if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0)
+          issues.push({ code: 'WAIT_AMOUNT', message: 'A etapa de espera precisa de uma duração maior que zero.', nodeId: node.id })
+        const unit = node.config.unit
+        if (mode !== 'business_days' && unit !== undefined && !['minutes', 'hours', 'days'].includes(String(unit)))
+          issues.push({ code: 'WAIT_UNIT', message: 'Unidade de espera inválida (minutos, horas ou dias).', nodeId: node.id })
+      } else {
+        issues.push({ code: 'WAIT_MODE', message: 'Modo de espera não suportado.', nodeId: node.id })
+      }
     }
   }
 

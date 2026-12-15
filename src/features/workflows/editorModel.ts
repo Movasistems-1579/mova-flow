@@ -1,8 +1,8 @@
-import type { ConditionOperator, WorkflowStepResult } from './executeWorkflow.ts'
+import type { ConditionOperator, PendingStep, WaitMode, WaitUnit, WorkflowStepResult } from './executeWorkflow.ts'
 import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from './workflow-definition.ts'
 import type { WorkflowStatus } from './types.ts'
 
-export type EditorStepType = 'manual_trigger' | 'set_values' | 'condition' | 'finish'
+export type EditorStepType = 'manual_trigger' | 'set_values' | 'condition' | 'approval' | 'wait' | 'finish'
 
 export interface EditorStep {
   id: string
@@ -16,6 +16,14 @@ export interface EditorStep {
   valueText: string
   trueValuesText: string
   falseValuesText: string
+  /** Aprovação humana (opcional p/ etapas salvas em versões anteriores). */
+  approvalTitle?: string
+  approvalMessage?: string
+  /** Espera (opcional p/ etapas salvas em versões anteriores). */
+  waitMode?: WaitMode
+  waitAmount?: number
+  waitUnit?: WaitUnit
+  waitUntilTime?: string
 }
 
 export const WORKFLOW_CATEGORIES = [
@@ -47,7 +55,7 @@ export interface StoredExecution {
   id: string
   workflowId: string
   workflowName: string
-  status: 'succeeded' | 'failed'
+  status: 'succeeded' | 'failed' | 'waiting_approval' | 'waiting' | 'rejected'
   startedAt: string
   finishedAt: string
   durationMs: number
@@ -57,12 +65,26 @@ export interface StoredExecution {
   /** Rótulos legíveis por nodeId, capturados na hora da execução. */
   stepLabels: Record<string, string>
   error: string | null
+  /** Pausa atual (aprovação/espera), persistida para sobreviver a recarregar. */
+  pending?: PendingStep | null
+  /** Fotografia da definição na hora da execução, para retomar mesmo se o fluxo for editado. */
+  definition?: WorkflowDefinition | null
+}
+
+export const EXECUTION_STATUS_LABELS: Record<StoredExecution['status'], string> = {
+  succeeded: 'Concluída com sucesso',
+  failed: 'Falhou',
+  waiting_approval: 'Aguardando aprovação',
+  waiting: 'Aguardando (espera)',
+  rejected: 'Encerrada por recusa',
 }
 
 export const STEP_TYPE_LABELS: Record<EditorStepType, string> = {
   manual_trigger: 'Gatilho manual',
   set_values: 'Definir valores',
   condition: 'Condição (se / senão)',
+  approval: 'Aprovação humana',
+  wait: 'Esperar',
   finish: 'Finalizar',
 }
 
@@ -96,8 +118,17 @@ export function makeStep(type: EditorStepType, label?: string): EditorStep {
     path: type === 'condition' ? 'valor' : '',
     operator: 'gte',
     valueText: type === 'condition' ? '1000' : '',
-    trueValuesText: type === 'condition' ? 'resultado = aprovado' : '',
-    falseValuesText: type === 'condition' ? 'resultado = revisar' : '',
+    trueValuesText:
+      type === 'condition' ? 'resultado = aprovado' : type === 'approval' ? 'aprovacao = aprovada\nproxima_acao = seguir o fluxo' : '',
+    falseValuesText:
+      type === 'condition' ? 'resultado = revisar' : type === 'approval' ? 'aprovacao = recusada\nproxima_acao = encerrar e registrar o motivo' : '',
+    approvalTitle: type === 'approval' ? 'Aprovar esta ação?' : '',
+    approvalMessage:
+      type === 'approval' ? 'Confira os dados da execução e aprove para o fluxo continuar, ou recuse para seguir o ramo de recusa.' : '',
+    waitMode: 'duration',
+    waitAmount: type === 'wait' ? 2 : 1,
+    waitUnit: 'days',
+    waitUntilTime: '09:00',
   }
 }
 
@@ -208,6 +239,28 @@ export function editorIssues(workflow: StoredWorkflow): string[] {
         issues.push(...parsed.errors.map((e) => `"${label}" (${name}): ${e}`))
       }
     }
+    if (step.type === 'approval') {
+      if (!(step.approvalTitle ?? '').trim())
+        issues.push(`"${label}": informe o título do que será aprovado.`)
+      for (const [name, text] of [
+        ['se aprovar', step.trueValuesText],
+        ['se recusar', step.falseValuesText],
+      ] as const) {
+        const parsed = parseKeyValues(text)
+        if (Object.keys(parsed.values).length === 0)
+          issues.push(`"${label}" (${name}): informe ao menos um valor (chave = valor).`)
+        issues.push(...parsed.errors.map((e) => `"${label}" (${name}): ${e}`))
+      }
+    }
+    if (step.type === 'wait') {
+      const mode = step.waitMode ?? 'duration'
+      if (mode === 'until_time') {
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(step.waitUntilTime ?? ''))
+          issues.push(`"${label}": informe um horário válido para esperar até (HH:MM).`)
+      } else if (!step.waitAmount || !Number.isFinite(step.waitAmount) || step.waitAmount <= 0) {
+        issues.push(`"${label}": informe uma duração de espera maior que zero.`)
+      }
+    }
   }
   const input = parseKeyValues(workflow.sampleInputText)
   issues.push(...input.errors.map((e) => `Entrada de exemplo: ${e}`))
@@ -224,7 +277,7 @@ export function toDefinition(workflow: StoredWorkflow): WorkflowDefinition {
   const edges: WorkflowEdge[] = []
   const entryId = (step: EditorStep) => step.id
   const exitIds = (step: EditorStep): string[] =>
-    step.type === 'condition' ? [`${step.id}_sim`, `${step.id}_nao`] : [step.id]
+    step.type === 'condition' || step.type === 'approval' ? [`${step.id}_sim`, `${step.id}_nao`] : [step.id]
 
   workflow.steps.forEach((step, index) => {
     if (step.type === 'condition') {
@@ -250,6 +303,40 @@ export function toDefinition(workflow: StoredWorkflow): WorkflowDefinition {
       })
       edges.push({ from: step.id, to: `${step.id}_sim`, branch: 'true' })
       edges.push({ from: step.id, to: `${step.id}_nao`, branch: 'false' })
+    } else if (step.type === 'approval') {
+      nodes.push({
+        id: step.id,
+        type: 'approval',
+        config: {
+          label: step.label,
+          title: (step.approvalTitle ?? '').trim() || step.label,
+          message: step.approvalMessage ?? '',
+        },
+      })
+      nodes.push({
+        id: `${step.id}_sim`,
+        type: 'set_values',
+        config: { label: `${step.label} — aprovada`, values: parseKeyValues(step.trueValuesText).values },
+      })
+      nodes.push({
+        id: `${step.id}_nao`,
+        type: 'set_values',
+        config: { label: `${step.label} — recusada`, values: parseKeyValues(step.falseValuesText).values },
+      })
+      edges.push({ from: step.id, to: `${step.id}_sim`, branch: 'true' })
+      edges.push({ from: step.id, to: `${step.id}_nao`, branch: 'false' })
+    } else if (step.type === 'wait') {
+      nodes.push({
+        id: step.id,
+        type: 'wait',
+        config: {
+          label: step.label,
+          mode: step.waitMode ?? 'duration',
+          amount: step.waitAmount ?? 1,
+          unit: step.waitUnit ?? 'days',
+          untilTime: step.waitUntilTime ?? '09:00',
+        },
+      })
     } else if (step.type === 'set_values') {
       nodes.push({
         id: step.id,
@@ -282,6 +369,10 @@ export function stepLabels(workflow: StoredWorkflow): Record<string, string> {
     if (step.type === 'condition') {
       labels[`${step.id}_sim`] = `${labels[step.id]} — sim`
       labels[`${step.id}_nao`] = `${labels[step.id]} — não`
+    }
+    if (step.type === 'approval') {
+      labels[`${step.id}_sim`] = `${labels[step.id]} — aprovada`
+      labels[`${step.id}_nao`] = `${labels[step.id]} — recusada`
     }
   }
   return labels
@@ -327,17 +418,26 @@ export function seedWorkflows(): StoredWorkflow[] {
       ...base,
       category: 'Vendas' as WorkflowCategory,
       id: newId('fluxo'),
-      name: 'Proposta sem resposta → lembrete',
+      name: 'Proposta sem resposta → espera, aprovação e follow-up',
       description: `[Vendas] ${demo} Proposta enviada e sem retorno há alguns dias vira lembrete educado e tarefa para o responsável.`,
       sampleInputText: 'evento = proposta_sem_resposta\ncliente = Joao Pedro\nproposta = PROP-1042\ndias_sem_resposta = 4\nvalor = 3200',
       steps: [
         seedStep('manual_trigger', 'Evento: proposta parada (simulado)'),
+        seedStep('wait', 'Esperar 2 dias antes do follow-up', {
+          waitMode: 'duration', waitAmount: 2, waitUnit: 'days',
+        }),
         seedStep('condition', 'Está há 3 dias ou mais sem resposta?', {
           path: 'dias_sem_resposta',
           operator: 'gte',
           valueText: '3',
           trueValuesText: 'prioridade = alta\nacao = enviar lembrete e oferecer tirar duvidas\nproxima_acao = ligar amanha se nao responder',
           falseValuesText: 'prioridade = normal\nacao = aguardar mais um pouco\nproxima_acao = revisar em 2 dias',
+        }),
+        seedStep('approval', 'Aprovar o follow-up', {
+          approvalTitle: 'Enviar follow-up desta proposta?',
+          approvalMessage: 'A proposta ficou sem resposta. Aprove para preparar o lembrete educado, ou recuse para encerrar sem insistir.',
+          trueValuesText: 'aprovacao = aprovada\nacao = enviar lembrete e oferecer tirar duvidas',
+          falseValuesText: 'aprovacao = recusada\nacao = nao insistir\nproxima_acao = registrar recusa e encerrar',
         }),
         seedStep('finish', 'Lembrete preparado (não enviado)'),
       ],
@@ -346,7 +446,7 @@ export function seedWorkflows(): StoredWorkflow[] {
       ...base,
       category: 'Financeiro' as WorkflowCategory,
       id: newId('fluxo'),
-      name: 'Pagamento confirmado → confirmação e próxima tarefa',
+      name: 'Pagamento confirmado → aprovação e confirmação ao cliente',
       description: `[Financeiro] ${demo} Pagamento confirmado gera confirmação ao cliente, baixa na rotina financeira e a próxima tarefa da equipe.`,
       sampleInputText: 'evento = pagamento_confirmado\ncliente = Ana Costa\nvalor = 1500\nforma_pagamento = pix',
       steps: [
@@ -360,6 +460,12 @@ export function seedWorkflows(): StoredWorkflow[] {
           valueText: '1000',
           trueValuesText: 'prioridade = alta\nacao = enviar confirmacao e recibo\nproxima_acao = agendar entrega ou inicio do servico',
           falseValuesText: 'prioridade = normal\nacao = enviar confirmacao padrao\nproxima_acao = seguir fluxo normal do pedido',
+        }),
+        seedStep('approval', 'Aprovar a confirmação ao cliente', {
+          approvalTitle: 'Confirmar o pagamento ao cliente?',
+          approvalMessage: 'Confira cliente e valor. Aprove para preparar a confirmação e a próxima tarefa, ou recuse para revisar antes de avisar.',
+          trueValuesText: 'aprovacao = aprovada\nacao = enviar confirmacao ao cliente',
+          falseValuesText: 'aprovacao = recusada\nacao = revisar pagamento antes de confirmar',
         }),
         seedStep('finish', 'Confirmação preparada (não enviada)'),
       ],

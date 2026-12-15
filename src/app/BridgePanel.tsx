@@ -2,6 +2,22 @@ import { useMemo, useState } from 'react'
 import type { ConditionOperator } from '../features/workflows/executeWorkflow.ts'
 import { OPERATOR_LABELS, parseKeyValues } from '../features/workflows/editorModel.ts'
 import {
+  CONNECTION_STATUS_LABELS,
+  GO_LIVE_CHECKLIST,
+  OUTBOUND_STATUS_LABELS,
+  deriveConnectionHealth,
+  makeBridgeEnvelope,
+  outboundFromEventRecord,
+  processOutboundQueue,
+  receiveBridgeEnvelope,
+  retryOutboundAction,
+  simulatedAdapter,
+  testConnectionSimulated,
+  type BridgeConnectionConfig,
+  type BridgeOutboundAction,
+  type ConnectionHealth,
+} from '../features/bridge/bridgeTransport.ts'
+import {
   BRIDGE_ACTIONS,
   BRIDGE_EVENTS,
   BRIDGE_STATUS_LABELS,
@@ -10,7 +26,6 @@ import {
   bridgeAction,
   bridgeEvent,
   bridgeRuleIssues,
-  processBridgeEvent,
   type BridgeActionId,
   type BridgeEventRecord,
   type BridgeEventType,
@@ -51,11 +66,17 @@ const DIRECTIONS: { from: BridgeSystem; to: BridgeSystem; text: string }[] = [
 export function BridgePanel(props: {
   rules: BridgeRule[]
   events: BridgeEventRecord[]
+  queue: BridgeOutboundAction[]
+  config: BridgeConnectionConfig
   onRulesChange: (rules: BridgeRule[]) => void
   onEventsChange: (events: BridgeEventRecord[]) => void
+  onQueueChange: (queue: BridgeOutboundAction[]) => void
+  onConfigChange: (config: BridgeConnectionConfig) => void
   onNotice: (notice: string) => void
 }) {
-  const { rules, events } = props
+  const { rules, events, queue, config } = props
+  const [health, setHealth] = useState<Partial<Record<BridgeSystem, ConnectionHealth>>>({})
+  const [lastEnvelopeId, setLastEnvelopeId] = useState<string | null>(null)
   const [eventType, setEventType] = useState<BridgeEventType>('orcamento.aprovado')
   const [payloadText, setPayloadText] = useState(
     () => bridgeEvent('orcamento.aprovado')?.samplePayloadText ?? '',
@@ -73,30 +94,74 @@ export function BridgePanel(props: {
     events: events.length,
     executed: events.filter((e) => e.status === 'executado').length,
     ignored: events.filter((e) => e.status === 'ignorado').length,
-  }), [rules, events])
+    rejected: events.filter((e) => e.status === 'rejeitado').length,
+    queued: queue.filter((a) => a.status === 'pendente' || a.status === 'aguardando_retry').length,
+  }), [rules, events, queue])
 
   function chooseEvent(next: BridgeEventType) {
     setEventType(next)
     setPayloadText(bridgeEvent(next)?.samplePayloadText ?? '')
   }
 
-  async function simulate() {
-    if (payloadParsed.errors.length > 0) return
+  async function receiveEnvelope(envelope: unknown, noticePrefix = '') {
     setBusy(true)
     try {
-      const record = await processBridgeEvent(eventType, payloadParsed.values, rules)
+      const seenIds = events.map((e) => e.externalId).filter((id): id is string => Boolean(id))
+      const record = await receiveBridgeEnvelope(envelope, rules, seenIds)
       props.onEventsChange([record, ...events])
       setSelectedEventId(record.id)
+      if (record.externalId) setLastEnvelopeId(record.externalId)
+      const outbound = outboundFromEventRecord(record, rules.find((r) => r.id === record.ruleId))
+      if (outbound) props.onQueueChange([outbound, ...queue])
       props.onNotice(
-        record.status === 'executado'
-          ? `Evento ${record.eventType} roteado e executado (simulado) pela regra "${record.ruleName}". Nada saiu do navegador.`
-          : record.status === 'ignorado'
-            ? `Evento ${record.eventType} recebido e ignorado: ${record.reason}`
-            : `Evento ${record.eventType} deu erro: ${record.error}`,
+        noticePrefix +
+          (record.status === 'executado'
+            ? `Evento ${record.eventType} roteado e executado (simulado) pela regra "${record.ruleName}". Ação entrou na fila de saída simulada. Nada saiu do navegador.`
+            : record.status === 'rejeitado'
+              ? `Envelope rejeitado: ${record.error}`
+              : record.status === 'ignorado'
+                ? `Evento ${record.eventType} recebido e ignorado: ${record.reason}`
+                : `Evento ${record.eventType} deu erro: ${record.error}`),
       )
+      return record
     } finally {
       setBusy(false)
     }
+  }
+
+  async function simulate() {
+    if (payloadParsed.errors.length > 0) return
+    await receiveEnvelope(
+      makeBridgeEnvelope(eventType, payloadParsed.values, { workspaceId: config.workspaceId }),
+    )
+  }
+
+  async function simulateDuplicate() {
+    if (!lastEnvelopeId || payloadParsed.errors.length > 0) return
+    await receiveEnvelope(
+      makeBridgeEnvelope(eventType, payloadParsed.values, {
+        id: lastEnvelopeId,
+        workspaceId: config.workspaceId,
+      }),
+      'Reenvio do mesmo evento: ',
+    )
+  }
+
+  async function simulateInvalid() {
+    await receiveEnvelope({ version: 99, type: eventType, source: 'gestao', data: payloadParsed.values })
+  }
+
+  async function processQueue() {
+    const updated = await processOutboundQueue(queue, {
+      gestao: simulatedAdapter('gestao'),
+      connect: simulatedAdapter('connect'),
+      generic: simulatedAdapter('generic'),
+    })
+    props.onQueueChange(updated)
+    const confirmed = updated.filter((a) => a.status === 'confirmada').length
+    props.onNotice(
+      `Fila de saída processada em modo simulado: ${confirmed} ação(ões) confirmada(s) localmente. Nenhuma chamada real foi feita.`,
+    )
   }
 
   function updateRule(id: string, patch: Partial<BridgeRule>) {
@@ -121,14 +186,16 @@ export function BridgePanel(props: {
   return (
     <>
       <section className="welcome" aria-labelledby="ponte-titulo">
-        <p className="eyebrow">PONTE MOVA · SIMULADA NESTA VERSÃO</p>
+        <p className="eyebrow">PONTE MOVA · PREPARADA PARA LIGAR, AINDA NÃO CONECTADA</p>
         <h2 id="ponte-titulo">Gestão registra. Flow decide. Connect comunica.</h2>
         <p>
           A ponte liga o <strong>MOVA Gestão</strong> e o <strong>MOVA Connect</strong> sem duplicar o que
           cada um já faz por dentro — e o mesmo desenho serve para qualquer negócio, com CRM, formulário,
           pagamento ou webhook genérico no lugar. Aqui você simula o evento, a regra roteia e a ação é
           executada localmente pelo motor do Flow. <strong>Nada é enviado, criado ou chamado fora do
-          navegador.</strong>
+          navegador.</strong> A camada de transporte já está pronta e testada (envelope validado,
+          idempotência, assinatura HMAC, fila com retry) — falta o outro lado expor a API e o backend
+          do Flow, como mostra a preparação abaixo.
         </p>
         <div className="bridge-diagram" aria-label="Diagrama da ponte nos dois sentidos">
           {DIRECTIONS.map((d) => (
@@ -136,7 +203,7 @@ export function BridgePanel(props: {
               <span className="bridge-node">{BRIDGE_SYSTEM_LABELS[d.from]}</span>
               <span className="bridge-arrow" aria-hidden="true">→</span>
               <span className="bridge-node bridge-node-flow">
-                <img className="bridge-logo" src="/mova-flow-icon.svg" alt="" width="512" height="512" aria-hidden="true" />
+                <img className="bridge-logo" src={`${import.meta.env.BASE_URL}mova-flow-icon.svg`} alt="" width="512" height="512" aria-hidden="true" />
                 MOVA Flow
               </span>
               <span className="bridge-arrow" aria-hidden="true">→</span>
@@ -146,9 +213,9 @@ export function BridgePanel(props: {
           ))}
         </div>
         <ul className="bridge-status-list">
-          <li><span className="badge badge-paused">Gestão: não conectado</span> Falta API/webhook de eventos, MOVA ID e permissões.</li>
-          <li><span className="badge badge-paused">Connect: não conectado</span> Falta validar envio/automação, API, consentimento e descadastramento (LGPD).</li>
-          <li><span className="badge badge-active">Flow: ponte simulada</span> Eventos, regras e ações já funcionam localmente, prontos para o transporte real.</li>
+          <li><span className="badge badge-paused">Gestão: {CONNECTION_STATUS_LABELS[deriveConnectionHealth(config, 'gestao', health.gestao).status]}</span> Falta API/webhook de eventos em dev, MOVA ID e permissões.</li>
+          <li><span className="badge badge-paused">Connect: {CONNECTION_STATUS_LABELS[deriveConnectionHealth(config, 'connect', health.connect).status]}</span> Falta validar envio/automação, API, consentimento e descadastramento (LGPD).</li>
+          <li><span className="badge badge-active">Flow: ponte preparada</span> Transporte, regras, fila e histórico prontos e testados localmente; adaptador simulado é o padrão.</li>
         </ul>
       </section>
 
@@ -156,7 +223,8 @@ export function BridgePanel(props: {
         <article className="stat-card"><span className="stat-value">{counts.rules}</span><h3>Regras da ponte</h3><p>{counts.activeRules} ativa(s)</p></article>
         <article className="stat-card"><span className="stat-value">{counts.events}</span><h3>Eventos recebidos</h3><p>simulados, neste navegador</p></article>
         <article className="stat-card"><span className="stat-value">{counts.executed}</span><h3>Executados</h3><p>ação simulada concluída</p></article>
-        <article className="stat-card"><span className="stat-value">{counts.ignored}</span><h3>Ignorados</h3><p>sem regra ou condição falsa</p></article>
+        <article className="stat-card"><span className="stat-value">{counts.ignored + counts.rejected}</span><h3>Ignorados/rejeitados</h3><p>duplicado, sem regra ou envelope inválido</p></article>
+        <article className="stat-card"><span className="stat-value">{counts.queued}</span><h3>Na fila de saída</h3><p>ações aguardando envio simulado</p></article>
       </div>
 
       <section className="panel" aria-labelledby="simular-evento">
@@ -196,7 +264,19 @@ export function BridgePanel(props: {
             onClick={() => void simulate()}>
             {busy ? 'Recebendo…' : 'Receber e rotear evento'}
           </button>
+          <button type="button" className="btn" disabled={busy || !lastEnvelopeId || payloadParsed.errors.length > 0}
+            onClick={() => void simulateDuplicate()}>
+            Reenviar mesmo evento (testar duplicado)
+          </button>
+          <button type="button" className="btn" disabled={busy}
+            onClick={() => void simulateInvalid()}>
+            Simular envelope inválido
+          </button>
         </div>
+        <p className="muted small">
+          Cada recebimento passa pela validação do envelope e pela idempotência: reenviar o mesmo id
+          não executa duas vezes, e envelope malformado é rejeitado com motivo, visível na caixa abaixo.
+        </p>
       </section>
 
       <section aria-labelledby="caixa-eventos">
@@ -240,6 +320,8 @@ export function BridgePanel(props: {
                   <p className="muted">
                     <code>{selectedEvent.eventType}</code> · origem {BRIDGE_SYSTEM_LABELS[selectedEvent.source]} ·{' '}
                     {formatDate(selectedEvent.receivedAt)}
+                    {selectedEvent.externalId && <> · id do evento <code>{selectedEvent.externalId}</code></>}
+                    {selectedEvent.workspaceId && <> · workspace <code>{selectedEvent.workspaceId}</code></>}
                   </p>
                   <p>
                     <span className={`badge ${selectedEvent.status === 'executado' ? 'badge-active' : selectedEvent.status === 'erro' ? 'badge-draft' : 'badge-paused'}`}>
@@ -266,6 +348,125 @@ export function BridgePanel(props: {
               ) : <p className="muted">Escolha um evento ao lado para ver os detalhes.</p>}
             </section>
           </div>
+        )}
+      </section>
+
+
+      <section className="panel" aria-labelledby="preparacao-ponte">
+        <h2 id="preparacao-ponte">Preparação para ligar de verdade</h2>
+        <p className="muted">
+          Configuração <strong>não secreta</strong>, salva só neste navegador. Segredos de integração vão em
+          variáveis de ambiente/cofre do servidor — <strong>nunca nesta tela, nunca no chat, nunca no
+          repositório</strong>. Sem backend e sem o outro produto expondo a API, nada sai da máquina:
+          o teste abaixo é simulado/local e diz isso no resultado.
+        </p>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="ponte-url-gestao">URL base do MOVA Gestão (dev, quando existir)</label>
+            <input id="ponte-url-gestao" inputMode="url" placeholder="https://gestao-dev.exemplo.com"
+              value={config.gestaoBaseUrl}
+              onChange={(e) => props.onConfigChange({ ...config, gestaoBaseUrl: e.target.value })} />
+            <span className="hint">{deriveConnectionHealth(config, 'gestao', health.gestao).detail}</span>
+          </div>
+          <div className="field">
+            <label htmlFor="ponte-url-connect">URL base do MOVA Connect (dev, quando existir)</label>
+            <input id="ponte-url-connect" inputMode="url" placeholder="https://connect-dev.exemplo.com"
+              value={config.connectBaseUrl}
+              onChange={(e) => props.onConfigChange({ ...config, connectBaseUrl: e.target.value })} />
+            <span className="hint">{deriveConnectionHealth(config, 'connect', health.connect).detail}</span>
+          </div>
+          <div className="field">
+            <label htmlFor="ponte-ambiente">Ambiente</label>
+            <select id="ponte-ambiente" value={config.environment}
+              onChange={(e) => props.onConfigChange({ ...config, environment: e.target.value as BridgeConnectionConfig['environment'] })}>
+              <option value="dev">Desenvolvimento (começar por aqui)</option>
+              <option value="producao">Produção (só depois de validar em dev)</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="ponte-workspace">Workspace/empresa</label>
+            <input id="ponte-workspace" value={config.workspaceId}
+              onChange={(e) => props.onConfigChange({ ...config, workspaceId: e.target.value })} />
+            <span className="hint">Vai no envelope de cada evento para isolar os dados por empresa.</span>
+          </div>
+        </div>
+        <div className="actions wrap">
+          {(['gestao', 'connect'] as BridgeSystem[]).map((system) => {
+            const h = deriveConnectionHealth(config, system, health[system])
+            return (
+              <span key={system} className="actions wrap">
+                <span className={`badge ${h.status === 'conectado' ? 'badge-active' : h.status === 'erro' ? 'badge-draft' : 'badge-paused'}`}>
+                  {BRIDGE_SYSTEM_LABELS[system]}: {CONNECTION_STATUS_LABELS[h.status]}{h.simulated && h.status === 'conectado' ? ' (simulado)' : ''}
+                </span>
+                <button type="button" className="btn btn-small"
+                  onClick={() => {
+                    const result = testConnectionSimulated(config, system)
+                    setHealth((prev) => ({ ...prev, [system]: result }))
+                    props.onNotice(`${BRIDGE_SYSTEM_LABELS[system]}: ${result.detail}`)
+                  }}>
+                  Testar em modo simulado
+                </button>
+              </span>
+            )
+          })}
+        </div>
+        <h3>O que falta para ligar cada lado</h3>
+        <ul className="checklist">
+          {GO_LIVE_CHECKLIST.map((item) => (
+            <li key={item.label}>
+              <span aria-hidden="true">{item.done ? '✅' : '⬜'}</span>{' '}
+              <strong>{item.label}</strong> <span className="muted">— {item.detail}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="muted small">
+          Passo a passo completo, variáveis de ambiente (só nomes) e testes de aceitação em
+          <code> docs/MOVA_BRIDGE_GO_LIVE.md</code> no repositório.
+        </p>
+      </section>
+
+      <section className="panel" aria-labelledby="fila-saida">
+        <div className="section-heading no-margin">
+          <h2 id="fila-saida">Fila de ações de saída</h2>
+          <button type="button" className="btn btn-small" disabled={queue.length === 0}
+            onClick={() => void processQueue()}>
+            Processar fila (simulado)
+          </button>
+        </div>
+        <p className="muted">
+          Quando um evento executa, a ação para o outro lado entra nesta fila local persistida, com
+          tentativas, backoff e limite. Nesta versão o envio é simulado e nada sai da máquina; o
+          adaptador HTTP real existe atrás da mesma interface para o backend futuro.
+        </p>
+        {queue.length === 0 ? (
+          <p className="muted">Nenhuma ação na fila ainda. Simule um evento acima e a ação roteada aparece aqui.</p>
+        ) : (
+          <ul className="plain-list">
+            {queue.map((action) => (
+              <li key={action.id} className="row-card">
+                <div>
+                  <strong>{bridgeAction(action.actionId)?.label ?? action.actionId}</strong>
+                  <span className="muted">
+                    destino {BRIDGE_SYSTEM_LABELS[action.destination]} · {OUTBOUND_STATUS_LABELS[action.status]} ·{' '}
+                    tentativa {action.attempts}/{action.maxAttempts}
+                    {action.nextAttemptAt && action.status === 'aguardando_retry'
+                      ? ` · próxima em ${formatDate(action.nextAttemptAt)}` : ''}
+                    {action.simulated ? ' · simulado' : ''}
+                  </span>
+                  {action.lastError && <span className="warning">Último erro: {action.lastError}</span>}
+                </div>
+                {(action.status === 'falhou' || action.status === 'aguardando_retry') && (
+                  <button type="button" className="btn btn-small"
+                    onClick={() => {
+                      props.onQueueChange(retryOutboundAction(queue, action.id))
+                      props.onNotice('Ação recolocada na fila para nova tentativa simulada.')
+                    }}>
+                    Tentar de novo
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

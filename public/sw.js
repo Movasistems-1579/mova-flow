@@ -1,12 +1,14 @@
-/* MOVA Flow — service worker simples e seguro (0.12.0).
-   Estratégia para não prender ninguém em versão velha:
-   - Navegação (HTML): rede primeiro; cache só como reserva offline.
-   - Arquivos estáticos do próprio site (JS/CSS com hash, logo, manifest):
-     cache com revalidação em segundo plano.
-   - Só GET, só mesma origem. Nada de dados do usuário passa por aqui:
-     fluxos, execuções e eventos ficam no localStorage, fora do cache. */
-const CACHE = 'mova-flow-v0.12.0'
-const PRECACHE = ['/', '/index.html', '/manifest.webmanifest', '/mova-flow-logo.svg', '/mova-flow-icon.svg']
+/* MOVA Flow — service worker simples e seguro.
+   Funciona na raiz e em subcaminho (GitHub Pages /mova-flow/): tudo é
+   resolvido a partir do escopo do próprio service worker.
+   Navegação: rede primeiro, cache só como reserva offline (ninguém fica
+   preso em versão velha). Estáticos do próprio site: cache com revalidação.
+   Só GET, só mesma origem. Dados do usuário ficam no localStorage, fora do cache. */
+const CACHE = 'mova-flow-v0.13.0'
+const SCOPE = self.registration.scope
+const PRECACHE = ['', 'index.html', 'manifest.webmanifest', 'mova-flow-logo.svg', 'mova-flow-icon.svg']
+  .map((path) => new URL(path, SCOPE).toString())
+const INDEX = new URL('index.html', SCOPE).toString()
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -35,10 +37,10 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((response) => {
           const copy = response.clone()
-          caches.open(CACHE).then((cache) => cache.put('/index.html', copy))
+          caches.open(CACHE).then((cache) => cache.put(INDEX, copy))
           return response
         })
-        .catch(() => caches.match('/index.html')),
+        .catch(() => caches.match(INDEX)),
     )
     return
   }

@@ -386,3 +386,9 @@ code{background:#ececea;color:var(--ink)}
 @media(prefers-reduced-motion:reduce){
   .mobile-nav-item{transition:none}
 }
+
+/* 0.13.0 — ponte preparada + aprovação/espera */
+.checklist{list-style:none;margin:0;padding:0;display:grid;gap:10px;font-size:14px;line-height:1.6}
+.checklist li{background:var(--bg,#f6f6f4);border:1px solid var(--line,#e8e8e4);border-radius:10px;padding:12px 14px;overflow-wrap:anywhere}
+.row-card .values-table{margin-top:8px}
+@media(max-width:680px){.checklist li{padding:12px}.row-card{align-items:stretch}}

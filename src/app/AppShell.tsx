@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
-import { executeWorkflow, type ConditionOperator } from '../features/workflows/executeWorkflow.ts'
+import {
+  executeWorkflow, type ApprovalDecision, type ConditionOperator, type WaitMode, type WaitUnit,
+  type WorkflowExecutionResult,
+} from '../features/workflows/executeWorkflow.ts'
 import { validateWorkflow } from '../features/workflows/validateWorkflow.ts'
 import {
-  OPERATOR_LABELS, STEP_TYPE_LABELS, WORKFLOW_CATEGORIES, blankWorkflow, editorIssues, makeStep, newId,
-  parseKeyValues, stepLabels, toDefinition,
+  EXECUTION_STATUS_LABELS, OPERATOR_LABELS, STEP_TYPE_LABELS, WORKFLOW_CATEGORIES, blankWorkflow,
+  editorIssues, makeStep, newId, parseKeyValues, stepLabels, toDefinition,
   type EditorStep, type StoredExecution, type StoredWorkflow, type WorkflowCategory,
 } from '../features/workflows/editorModel.ts'
 import { BridgePanel } from './BridgePanel.tsx'
 import type { BridgeEventRecord, BridgeRule } from '../features/bridge/bridgeModel.ts'
 import {
-  loadBridgeEvents, loadBridgeRules, loadExecutions, loadWorkflows,
-  saveBridgeEvents, saveBridgeRules, saveExecutions, saveWorkflows,
+  loadBridgeConfig, loadBridgeEvents, loadBridgeQueue, loadBridgeRules, loadExecutions, loadWorkflows,
+  saveBridgeConfig, saveBridgeEvents, saveBridgeQueue, saveBridgeRules, saveExecutions, saveWorkflows,
 } from '../lib/localStore.ts'
+import type { BridgeConnectionConfig, BridgeOutboundAction } from '../features/bridge/bridgeTransport.ts'
 
 type Section = 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions'
 const SECTIONS: { id: Section; label: string }[] = [
@@ -53,6 +57,8 @@ export function AppShell() {
   const [executions, setExecutions] = useState<StoredExecution[]>(() => loadExecutions())
   const [bridgeRules, setBridgeRules] = useState<BridgeRule[]>(() => loadBridgeRules())
   const [bridgeEvents, setBridgeEvents] = useState<BridgeEventRecord[]>(() => loadBridgeEvents())
+  const [bridgeQueue, setBridgeQueue] = useState<BridgeOutboundAction[]>(() => loadBridgeQueue())
+  const [bridgeConfig, setBridgeConfig] = useState<BridgeConnectionConfig>(() => loadBridgeConfig())
   const [editingId, setEditingId] = useState<string | null>(null)
   const [runningId, setRunningId] = useState<string | null>(null)
   const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null)
@@ -61,6 +67,8 @@ export function AppShell() {
   useEffect(() => saveExecutions(executions), [executions])
   useEffect(() => saveBridgeRules(bridgeRules), [bridgeRules])
   useEffect(() => saveBridgeEvents(bridgeEvents), [bridgeEvents])
+  useEffect(() => saveBridgeQueue(bridgeQueue), [bridgeQueue])
+  useEffect(() => saveBridgeConfig(bridgeConfig), [bridgeConfig])
   const editing = workflows.find((w) => w.id === editingId) ?? null
   const running = workflows.find((w) => w.id === runningId) ?? null
   const selectedExecution = executions.find((e) => e.id === selectedExecutionId) ?? null
@@ -70,6 +78,8 @@ export function AppShell() {
     executions: executions.length,
     succeeded: executions.filter((e) => e.status === 'succeeded').length,
     failed: executions.filter((e) => e.status === 'failed').length,
+    waitingApproval: executions.filter((e) => e.status === 'waiting_approval').length,
+    waiting: executions.filter((e) => e.status === 'waiting').length,
   }), [workflows, executions])
 
   function go(next: Section) {
@@ -98,29 +108,97 @@ export function AppShell() {
     if (runningId === workflow.id) setRunningId(null)
     setNotice(`Fluxo "${workflow.name}" excluído.`)
   }
+  function executionFromResult(
+    workflow: StoredWorkflow,
+    input: Record<string, unknown>,
+    startedAt: string,
+    result: WorkflowExecutionResult,
+    existing?: StoredExecution,
+  ): StoredExecution {
+    const definition = existing?.definition ?? toDefinition(workflow)
+    return {
+      id: existing?.id ?? newId('execucao'),
+      workflowId: workflow.id,
+      workflowName: workflow.name,
+      status: result.status,
+      startedAt: existing?.startedAt ?? startedAt,
+      finishedAt: new Date().toISOString(),
+      durationMs: Math.max(0, Date.now() - Date.parse(existing?.startedAt ?? startedAt)),
+      input: existing?.input ?? input,
+      context: result.context,
+      steps: result.steps,
+      stepLabels: existing?.stepLabels ?? stepLabels(workflow),
+      error: result.status === 'failed' || result.status === 'rejected' ? result.error : null,
+      pending: result.status === 'waiting_approval' || result.status === 'waiting' ? result.pending : null,
+      definition,
+    }
+  }
+  function noticeForExecution(workflowName: string, result: WorkflowExecutionResult): string {
+    if (result.status === 'succeeded') return `Fluxo "${workflowName}" executado com sucesso.`
+    if (result.status === 'waiting_approval')
+      return `Fluxo "${workflowName}" pausou aguardando aprovação: ${result.pending.title} Decida na caixa de aprovações.`
+    if (result.status === 'waiting')
+      return `Fluxo "${workflowName}" aguardando até ${formatDate(result.pending.resumeAt)} (${result.pending.description}). Ele retoma ao vencer, ao reabrir o app.`
+    if (result.status === 'rejected') return `Fluxo "${workflowName}" encerrado por recusa.`
+    return `Fluxo "${workflowName}" falhou: ${result.error}`
+  }
   async function runWorkflow(workflow: StoredWorkflow, inputText: string) {
     const parsed = parseKeyValues(inputText)
-    const started = performance.now(); const startedAt = new Date().toISOString()
+    const startedAt = new Date().toISOString()
     const result = await executeWorkflow(toDefinition(workflow), { input: parsed.values })
-    const execution: StoredExecution = {
-      id: newId('execucao'), workflowId: workflow.id, workflowName: workflow.name,
-      status: result.status, startedAt, finishedAt: new Date().toISOString(),
-      durationMs: Math.max(0, Math.round(performance.now() - started)),
-      input: parsed.values, context: result.context, steps: result.steps,
-      stepLabels: stepLabels(workflow), error: result.status === 'failed' ? result.error : null,
-    }
+    const execution = executionFromResult(workflow, parsed.values, startedAt, result)
     setExecutions((p) => [execution, ...p]); setSelectedExecutionId(execution.id)
     setRunningId(null); setSection('executions')
-    setNotice(result.status === 'succeeded'
-      ? `Fluxo "${workflow.name}" executado com sucesso.`
-      : `Fluxo "${workflow.name}" falhou: ${result.error}`)
+    setNotice(noticeForExecution(workflow.name, result))
   }
+  async function resumeExecution(
+    execution: StoredExecution,
+    opts: { decision?: ApprovalDecision; advanceWaitNow?: boolean },
+  ) {
+    const workflow = workflows.find((w) => w.id === execution.workflowId)
+    const definition = execution.definition ?? (workflow ? toDefinition(workflow) : null)
+    if (!definition || !execution.pending) {
+      setNotice('Não foi possível retomar: a definição guardada desta execução não está disponível.')
+      return
+    }
+    const result = await executeWorkflow(definition, {
+      resume: {
+        nodeId: execution.pending.nodeId,
+        context: execution.context,
+        steps: execution.steps,
+        decision: opts.decision,
+        decidedBy: 'Usuário local (neste navegador)',
+        advanceWaitNow: opts.advanceWaitNow,
+      },
+    })
+    const fallbackWorkflow: StoredWorkflow = workflow ?? {
+      id: execution.workflowId, name: execution.workflowName, description: '', status: 'active',
+      createdAt: execution.startedAt, updatedAt: execution.startedAt, steps: [], sampleInputText: '',
+    }
+    const updated = executionFromResult(fallbackWorkflow, execution.input, execution.startedAt, result, execution)
+    setExecutions((p) => p.map((e) => (e.id === execution.id ? updated : e)))
+    setSelectedExecutionId(execution.id)
+    setNotice(noticeForExecution(execution.workflowName, result))
+  }
+  // Esperas vencidas retomam ao abrir o app e na verificação periódica (sem servidor).
+  useEffect(() => {
+    const checkDueWaits = () => {
+      const due = executions.filter(
+        (e) => e.status === 'waiting' && e.pending?.kind === 'wait' && Date.parse(e.pending.resumeAt) <= Date.now(),
+      )
+      for (const execution of due) void resumeExecution(execution, {})
+    }
+    checkDueWaits()
+    const timer = window.setInterval(checkDueWaits, 30_000)
+    return () => window.clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [executions.length])
   const title = SECTIONS.find((s) => s.id === section)?.label ?? 'Visão geral'
   return (
     <main className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <img className="brand-logo" src="/mova-flow-logo.svg" alt="MOVA Flow" width="484" height="647" />
+          <img className="brand-logo" src={`${import.meta.env.BASE_URL}mova-flow-logo.svg`} alt="MOVA Flow" width="484" height="647" />
         </div>
         <p className="eyebrow">WORKSPACE</p>
         <nav aria-label="Navegação principal">
@@ -145,6 +223,7 @@ export function AppShell() {
           <Overview stats={stats} workflows={workflows} executions={executions}
             bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
             onCreate={createWorkflow} onOpenFlows={() => go('flows')} onOpenBridge={() => go('bridge')}
+            onOpenExecutions={() => go('executions')}
             onRun={(w) => { setSection('flows'); setRunningId(w.id) }}
             onOpenExecution={(e) => { setSection('executions'); setSelectedExecutionId(e.id) }} />
         )}
@@ -166,13 +245,18 @@ export function AppShell() {
         )}
         {section === 'bridge' && !editing && !running && (
           <BridgePanel rules={bridgeRules} events={bridgeEvents}
+            queue={bridgeQueue} config={bridgeConfig}
             onRulesChange={setBridgeRules} onEventsChange={setBridgeEvents}
+            onQueueChange={setBridgeQueue} onConfigChange={setBridgeConfig}
             onNotice={setNotice} />
         )}
         {section === 'integrations' && !editing && !running && <Integrations />}
         {section === 'executions' && !editing && !running && (
           <ExecutionList executions={executions} selected={selectedExecution}
             onSelect={(e) => setSelectedExecutionId(e?.id ?? null)}
+            onApprove={(e) => void resumeExecution(e, { decision: 'approved' })}
+            onReject={(e) => void resumeExecution(e, { decision: 'rejected' })}
+            onAdvanceWait={(e) => void resumeExecution(e, { advanceWaitNow: true })}
             onClear={() => {
               if (window.confirm('Limpar todo o histórico de execuções deste navegador?')) {
                 setExecutions([]); setSelectedExecutionId(null); setNotice('Histórico de execuções limpo.')
@@ -180,7 +264,7 @@ export function AppShell() {
             }} />
         )}
         </div>
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.12.0 · DADOS LOCAIS NESTE NAVEGADOR</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.13.0 · DADOS LOCAIS NESTE NAVEGADOR</footer>
       </section>
       <nav className="mobile-nav" aria-label="Navegação principal no celular">
         {MOBILE_NAV.map((item) => {
@@ -203,10 +287,10 @@ export function AppShell() {
 }
 
 function Overview(props: {
-  stats: { flows: number; active: number; executions: number; succeeded: number; failed: number }
+  stats: { flows: number; active: number; executions: number; succeeded: number; failed: number; waitingApproval: number; waiting: number }
   workflows: StoredWorkflow[]; executions: StoredExecution[]
   bridgeRules: BridgeRule[]; bridgeEvents: BridgeEventRecord[]
-  onCreate: () => void; onOpenFlows: () => void; onOpenBridge: () => void
+  onCreate: () => void; onOpenFlows: () => void; onOpenBridge: () => void; onOpenExecutions: () => void
   onRun: (w: StoredWorkflow) => void; onOpenExecution: (e: StoredExecution) => void
 }) {
   const { stats, workflows, executions, bridgeRules, bridgeEvents } = props
@@ -215,6 +299,7 @@ function Overview(props: {
     { label: 'Execuções', value: stats.executions, detail: 'neste navegador' },
     { label: 'Com sucesso', value: stats.succeeded, detail: 'execuções concluídas' },
     { label: 'Com falha', value: stats.failed, detail: 'execuções com erro' },
+    { label: 'Aguardando você', value: stats.waitingApproval + stats.waiting, detail: `${stats.waitingApproval} aprovação(ões) · ${stats.waiting} espera(s)` },
   ]
   return (<>
     <section className="welcome">
@@ -233,6 +318,16 @@ function Overview(props: {
       {bridgeEvents.filter((e) => e.status === 'executado').length} executado(s).{' '}
       <button type="button" className="link-btn" onClick={props.onOpenBridge}>Abrir a ponte</button>
     </p>
+    {(stats.waitingApproval > 0 || stats.waiting > 0) && (
+      <section className="panel" aria-labelledby="aguardando-voce">
+        <h2 id="aguardando-voce">Aguardando você</h2>
+        <p className="muted">
+          {stats.waitingApproval > 0 && <>{stats.waitingApproval} fluxo(s) parado(s) esperando sua aprovação. </>}
+          {stats.waiting > 0 && <>{stats.waiting} fluxo(s) em espera programada, retomando ao vencer.</>}
+        </p>
+        <button type="button" className="btn btn-dark" onClick={props.onOpenExecutions}>Abrir caixa de aprovações e esperas</button>
+      </section>
+    )}
     <div className="stat-grid" aria-label="Resumo">
       {cards.map((c) => (
         <article className="stat-card" key={c.label}>
@@ -262,7 +357,7 @@ function Overview(props: {
         ) : (
           <ul className="plain-list">{executions.slice(0, 5).map((e) => (
             <li key={e.id} className="row-card"><div><strong>{e.workflowName}</strong>
-              <span className="muted">{e.status === 'succeeded' ? 'Sucesso' : 'Falha'} · {formatDate(e.startedAt)} · {e.durationMs} ms</span></div>
+              <span className="muted">{EXECUTION_STATUS_LABELS[e.status]} · {formatDate(e.startedAt)}</span></div>
               <button type="button" className="btn btn-small" onClick={() => props.onOpenExecution(e)}>Detalhes</button></li>
           ))}</ul>
         )}
@@ -337,7 +432,7 @@ function FlowEditor(props: {
   const setSteps = (steps: EditorStep[]) => props.onChange({ steps })
   const patchStep = (id: string, patch: Partial<EditorStep>) =>
     setSteps(workflow.steps.map((s) => (s.id === id ? { ...s, ...patch } : s)))
-  function addStep(type: 'set_values' | 'condition') {
+  function addStep(type: 'set_values' | 'condition' | 'approval' | 'wait') {
     const steps = [...workflow.steps]
     steps.splice(Math.max(1, steps.length - 1), 0, makeStep(type)); setSteps(steps)
   }
@@ -386,8 +481,10 @@ function FlowEditor(props: {
           <div className="actions">
             <button type="button" className="btn btn-small" onClick={() => addStep('set_values')}>+ Definir valores</button>
             <button type="button" className="btn btn-small" onClick={() => addStep('condition')}>+ Condição</button>
+            <button type="button" className="btn btn-small" onClick={() => addStep('approval')}>+ Aprovação</button>
+            <button type="button" className="btn btn-small" onClick={() => addStep('wait')}>+ Esperar</button>
           </div></div>
-        <p className="muted">O fluxo roda de cima para baixo. Numa condição, só o ramo “sim” ou o ramo “não” é executado, e depois o fluxo continua para a próxima etapa.</p>
+        <p className="muted">O fluxo roda de cima para baixo. Numa condição, só o ramo “sim” ou o ramo “não” é executado. Na aprovação, o fluxo pausa até você aprovar ou recusar. Na espera, ele aguarda o prazo e retoma ao vencer (ao reabrir o app), sem agendamento em servidor nesta versão.</p>
         <ol className="step-list">
           {workflow.steps.map((step, index) => {
             const fixed = step.type === 'manual_trigger' || step.type === 'finish'
@@ -442,6 +539,57 @@ function FlowEditor(props: {
                     <div className="field"><label htmlFor={`nao-${step.id}`}>Se for falso, definir</label>
                       <textarea id={`nao-${step.id}`} rows={3} value={step.falseValuesText}
                         onChange={(e) => patchStep(step.id, { falseValuesText: e.target.value })} /></div>
+                  </div>
+                )}
+                {step.type === 'approval' && (
+                  <div className="form-grid">
+                    <div className="field span-2"><label htmlFor={`aprovacao-titulo-${step.id}`}>O que será aprovado? (título)</label>
+                      <input id={`aprovacao-titulo-${step.id}`} value={step.approvalTitle ?? ''}
+                        placeholder="Enviar follow-up desta proposta?"
+                        onChange={(e) => patchStep(step.id, { approvalTitle: e.target.value })} /></div>
+                    <div className="field span-2"><label htmlFor={`aprovacao-msg-${step.id}`}>Mensagem para quem aprova</label>
+                      <textarea id={`aprovacao-msg-${step.id}`} rows={2} value={step.approvalMessage ?? ''}
+                        placeholder="Confira os dados e aprove para continuar, ou recuse para seguir o ramo de recusa."
+                        onChange={(e) => patchStep(step.id, { approvalMessage: e.target.value })} />
+                      <span className="hint">Ao executar, o fluxo pausa em “aguardando aprovação” mostrando as variáveis do momento, com botões Aprovar e Recusar.</span></div>
+                    <div className="field"><label htmlFor={`aprovada-${step.id}`}>Se aprovar, definir</label>
+                      <textarea id={`aprovada-${step.id}`} rows={3} value={step.trueValuesText}
+                        onChange={(e) => patchStep(step.id, { trueValuesText: e.target.value })} /></div>
+                    <div className="field"><label htmlFor={`recusada-${step.id}`}>Se recusar, definir</label>
+                      <textarea id={`recusada-${step.id}`} rows={3} value={step.falseValuesText}
+                        onChange={(e) => patchStep(step.id, { falseValuesText: e.target.value })} /></div>
+                  </div>
+                )}
+                {step.type === 'wait' && (
+                  <div className="form-grid">
+                    <div className="field"><label htmlFor={`espera-modo-${step.id}`}>Tipo de espera</label>
+                      <select id={`espera-modo-${step.id}`} value={step.waitMode ?? 'duration'}
+                        onChange={(e) => patchStep(step.id, { waitMode: e.target.value as WaitMode })}>
+                        <option value="duration">Aguardar uma duração</option>
+                        <option value="business_days">Aguardar dias úteis</option>
+                        <option value="until_time">Aguardar até um horário</option>
+                      </select></div>
+                    {(step.waitMode ?? 'duration') !== 'until_time' && (
+                      <div className="field"><label htmlFor={`espera-qtd-${step.id}`}>Quantidade</label>
+                        <input id={`espera-qtd-${step.id}`} type="number" min="1" step="1"
+                          value={step.waitAmount ?? 1}
+                          onChange={(e) => patchStep(step.id, { waitAmount: Number(e.target.value) })} /></div>
+                    )}
+                    {(step.waitMode ?? 'duration') === 'duration' && (
+                      <div className="field"><label htmlFor={`espera-unidade-${step.id}`}>Unidade</label>
+                        <select id={`espera-unidade-${step.id}`} value={step.waitUnit ?? 'days'}
+                          onChange={(e) => patchStep(step.id, { waitUnit: e.target.value as WaitUnit })}>
+                          <option value="minutes">minutos</option>
+                          <option value="hours">horas</option>
+                          <option value="days">dias</option>
+                        </select></div>
+                    )}
+                    {(step.waitMode ?? 'duration') === 'until_time' && (
+                      <div className="field"><label htmlFor={`espera-horario-${step.id}`}>Esperar até às</label>
+                        <input id={`espera-horario-${step.id}`} type="time" value={step.waitUntilTime ?? '09:00'}
+                          onChange={(e) => patchStep(step.id, { waitUntilTime: e.target.value })} /></div>
+                    )}
+                    <p className="muted small span-2">A espera fica salva neste navegador e retoma quando vencer, ao reabrir o app. Não há agendamento em servidor nesta versão; na demonstração local dá para avançar agora, com registro.</p>
                   </div>
                 )}
               </li>
@@ -508,9 +656,45 @@ function RunPanel(props: { workflow: StoredWorkflow; onBack: () => void; onRun: 
 function ExecutionList(props: {
   executions: StoredExecution[]; selected: StoredExecution | null
   onSelect: (e: StoredExecution | null) => void; onClear: () => void
+  onApprove: (e: StoredExecution) => void; onReject: (e: StoredExecution) => void
+  onAdvanceWait: (e: StoredExecution) => void
 }) {
   const { executions, selected } = props
+  const approvals = executions.filter((e) => e.status === 'waiting_approval' && e.pending?.kind === 'approval')
+  const waits = executions.filter((e) => e.status === 'waiting' && e.pending?.kind === 'wait')
   return (<>
+    {(approvals.length > 0 || waits.length > 0) && (
+      <section className="panel" aria-labelledby="caixa-aprovacoes">
+        <h2 id="caixa-aprovacoes">Caixa de aprovações e esperas</h2>
+        {approvals.map((e) => e.pending?.kind === 'approval' && (
+          <article className="row-card" key={e.id}>
+            <div>
+              <strong>{e.pending.title}</strong>
+              <span className="muted">{e.workflowName} · aguardando desde {formatDate(e.pending.requestedAt)}</span>
+              {e.pending.message && <span className="muted">{e.pending.message}</span>}
+              <ValuesTable values={e.pending.variables} />
+            </div>
+            <div className="actions wrap">
+              <button type="button" className="btn btn-dark" onClick={() => props.onApprove(e)}>Aprovar e continuar</button>
+              <button type="button" className="btn btn-danger" onClick={() => props.onReject(e)}>Recusar</button>
+              <button type="button" className="btn" onClick={() => props.onSelect(e)}>Detalhes</button>
+            </div>
+          </article>
+        ))}
+        {waits.map((e) => e.pending?.kind === 'wait' && (
+          <article className="row-card" key={e.id}>
+            <div>
+              <strong>{e.workflowName} — aguardando</strong>
+              <span className="muted">Retoma em {formatDate(e.pending.resumeAt)} ({e.pending.description}). Sem agendamento em servidor: retoma ao vencer, ao reabrir o app.</span>
+            </div>
+            <div className="actions wrap">
+              <button type="button" className="btn" onClick={() => props.onAdvanceWait(e)}>Avançar agora (demonstração local)</button>
+              <button type="button" className="btn" onClick={() => props.onSelect(e)}>Detalhes</button>
+            </div>
+          </article>
+        ))}
+      </section>
+    )}
     <div className="toolbar">
       <p className="muted">{executions.length} execução(ões) guardada(s) neste navegador (máximo de 200).</p>
       {executions.length > 0 && <button type="button" className="btn btn-danger" onClick={props.onClear}>Limpar histórico</button>}
@@ -526,7 +710,7 @@ function ExecutionList(props: {
               <button type="button" className={`execution-item ${selected?.id === e.id ? 'active' : ''}`}
                 aria-pressed={selected?.id === e.id} onClick={() => props.onSelect(e)}>
                 <strong>{e.workflowName}</strong>
-                <span className="muted">{e.status === 'succeeded' ? '✅ Sucesso' : '❌ Falha'} · {formatDate(e.startedAt)} · {e.durationMs} ms · {e.steps.length} etapa(s)</span>
+                <span className="muted">{EXECUTION_STATUS_LABELS[e.status]} · {formatDate(e.startedAt)} · {e.steps.length} etapa(s)</span>
               </button>
             </li>
           ))}
@@ -534,8 +718,28 @@ function ExecutionList(props: {
         <section className="panel" aria-labelledby="detalhe-execucao">
           {selected ? (<>
             <h2 id="detalhe-execucao">{selected.workflowName}</h2>
-            <p className="muted">{selected.status === 'succeeded' ? 'Concluída com sucesso' : 'Falhou'} · início {formatDate(selected.startedAt)} · duração {selected.durationMs} ms</p>
-            {selected.error && <p className="warning" role="alert">Erro: {selected.error}</p>}
+            <p className="muted">{EXECUTION_STATUS_LABELS[selected.status]} · início {formatDate(selected.startedAt)}</p>
+            {selected.error && <p className="warning" role="alert">{selected.error}</p>}
+            {selected.pending?.kind === 'approval' && (
+              <div className="panel-error inline">
+                <p><strong>{selected.pending.title}</strong></p>
+                {selected.pending.message && <p className="muted">{selected.pending.message}</p>}
+                <p className="muted small">Aguardando desde {formatDate(selected.pending.requestedAt)}. A decisão é registrada localmente como usuário deste navegador.</p>
+                <div className="actions wrap">
+                  <button type="button" className="btn btn-dark" onClick={() => props.onApprove(selected)}>Aprovar e continuar</button>
+                  <button type="button" className="btn btn-danger" onClick={() => props.onReject(selected)}>Recusar</button>
+                </div>
+              </div>
+            )}
+            {selected.pending?.kind === 'wait' && (
+              <div className="panel-error inline">
+                <p><strong>Aguardando até {formatDate(selected.pending.resumeAt)}</strong> ({selected.pending.description})</p>
+                <p className="muted small">A espera sobrevive a recarregar a página e retoma ao vencer, ao reabrir o app. Não há agendamento em servidor nesta versão.</p>
+                <div className="actions wrap">
+                  <button type="button" className="btn" onClick={() => props.onAdvanceWait(selected)}>Avançar agora (demonstração local)</button>
+                </div>
+              </div>
+            )}
             <h3>Etapas executadas</h3>
             <ol className="step-results">
               {selected.steps.map((step) => (
@@ -562,8 +766,8 @@ function Integrations() {
     { name: 'Pagamentos e financeiro', status: 'Planejado', detail: 'Pagamento confirmado, boleto/pix vencendo, cobrança e recibo como gatilhos ou ações. Nenhum provedor de pagamento está conectado.' },
     { name: 'Agenda, tarefas e formulários', status: 'Planejado', detail: 'Agendamento criado, tarefa vencendo e formulário preenchido (site, landing page ou ferramenta externa) como início de fluxo.' },
     { name: 'APIs e webhooks genéricos', status: 'Planejado', detail: 'A forma universal de ligar qualquer negócio: um sistema avisa um evento, o Flow aplica a regra e chama outro sistema. O motor atual só executa etapas internas e determinísticas, sem chamar serviços externos nem executar código arbitrário.' },
-    { name: 'MOVA Gestão', status: 'Ponte simulada', detail: 'Na aba Ponte MOVA já dá para simular eventos do Gestão (orçamento aprovado/sem resposta, agendamento, pagamento, estoque mínimo, prazo vencendo) e ações de volta (tarefa, orçamento rascunho, agenda, status). O Gestão real, em produção para MOVESCOLAR e JCS Móveis, ainda não está conectado: falta API/webhook de eventos, MOVA ID e permissões. O Flow não duplica o que o Gestão já faz por dentro.' },
-    { name: 'MOVA Connect', status: 'Ponte simulada', detail: 'Na aba Ponte MOVA já dá para simular eventos do Connect (novo lead, resposta, aniversário, campanha, e-mail falhou) e ações de volta (mensagem, follow-up, registro de comunicação). O Connect real ainda não está conectado e nada é enviado: falta validar automação/envio, API, consentimento e descadastramento (LGPD).' },
+    { name: 'MOVA Gestão', status: 'Ponte preparada, não conectada', detail: 'Na aba Ponte MOVA a ponte já está preparada para ligar (envelope validado, idempotência, assinatura HMAC, fila com retry e checklist de ativação) e dá para simular eventos do Gestão (orçamento aprovado/sem resposta, agendamento, pagamento, estoque mínimo, prazo vencendo) e ações de volta (tarefa, orçamento rascunho, agenda, status). O Gestão real, em produção para MOVESCOLAR e JCS Móveis, ainda não está conectado: falta API/webhook de eventos, MOVA ID e permissões. O Flow não duplica o que o Gestão já faz por dentro.' },
+    { name: 'MOVA Connect', status: 'Ponte preparada, não conectada', detail: 'Na aba Ponte MOVA a ponte já está preparada para ligar (envelope validado, idempotência, assinatura HMAC, fila com retry e checklist de ativação) e dá para simular eventos do Connect (novo lead, resposta, aniversário, campanha, e-mail falhou) e ações de volta (mensagem, follow-up, registro de comunicação). O Connect real ainda não está conectado e nada é enviado: falta validar automação/envio, API, consentimento e descadastramento (LGPD).' },
     { name: 'MOVA ID (login compartilhado)', status: 'Proposto', detail: 'Identidade única proposta para o ecossistema, com permissões por produto e isolamento de dados entre apps e empresas. Ainda não existe no Flow: hoje não há login.' },
     { name: 'Banco de dados', status: 'Não conectado', detail: 'Hoje fluxos e execuções ficam no localStorage deste navegador. Banco (Neon, Supabase ou outro) exige decidir projeto, custo, isolamento por empresa e aplicar SQL com RLS/autorização revisadas.' },
     { name: 'Login e usuários (auth)', status: 'Não conectado', detail: 'Ainda não há contas nem permissões. Qualquer pessoa com acesso a este navegador vê os dados locais.' },

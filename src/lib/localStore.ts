@@ -8,6 +8,11 @@ import {
   type BridgeEventRecord,
   type BridgeRule,
 } from '../features/bridge/bridgeModel.ts'
+import {
+  DEFAULT_BRIDGE_CONFIG,
+  type BridgeConnectionConfig,
+  type BridgeOutboundAction,
+} from '../features/bridge/bridgeTransport.ts'
 
 const WORKFLOWS_KEY = 'mova-flow:v1:workflows'
 const EXECUTIONS_KEY = 'mova-flow:v1:executions'
@@ -15,6 +20,8 @@ const SEEDED_KEY = 'mova-flow:v1:seeded'
 const BRIDGE_RULES_KEY = 'mova-flow:v1:bridge-rules'
 const BRIDGE_EVENTS_KEY = 'mova-flow:v1:bridge-events'
 const BRIDGE_SEEDED_KEY = 'mova-flow:v1:bridge-seeded'
+const BRIDGE_QUEUE_KEY = 'mova-flow:v1:bridge-outbound-queue'
+const BRIDGE_CONFIG_KEY = 'mova-flow:v1:bridge-config'
 
 function readJson<T>(key: string): T | null {
   try {
@@ -131,4 +138,37 @@ export function loadBridgeEvents(): BridgeEventRecord[] {
 
 export function saveBridgeEvents(events: BridgeEventRecord[]): void {
   writeJson(BRIDGE_EVENTS_KEY, events.slice(0, 200))
+}
+
+
+function isOutboundAction(value: unknown): value is BridgeOutboundAction {
+  if (!value || typeof value !== 'object') return false
+  const a = value as Partial<BridgeOutboundAction>
+  return typeof a.id === 'string' && typeof a.actionId === 'string' && typeof a.status === 'string'
+}
+
+/** Fila local de ações de saída da ponte (simulada nesta versão). */
+export function loadBridgeQueue(): BridgeOutboundAction[] {
+  const stored = readJson<unknown[]>(BRIDGE_QUEUE_KEY)
+  return Array.isArray(stored) ? stored.filter(isOutboundAction) : []
+}
+
+export function saveBridgeQueue(queue: BridgeOutboundAction[]): void {
+  writeJson(BRIDGE_QUEUE_KEY, queue.slice(0, 200))
+}
+
+/** Configuração NÃO secreta da ponte (URLs/ambiente/workspace). Segredo nunca fica aqui. */
+export function loadBridgeConfig(): BridgeConnectionConfig {
+  const stored = readJson<Partial<BridgeConnectionConfig>>(BRIDGE_CONFIG_KEY)
+  if (!stored || typeof stored !== 'object') return { ...DEFAULT_BRIDGE_CONFIG }
+  return {
+    gestaoBaseUrl: typeof stored.gestaoBaseUrl === 'string' ? stored.gestaoBaseUrl : '',
+    connectBaseUrl: typeof stored.connectBaseUrl === 'string' ? stored.connectBaseUrl : '',
+    environment: stored.environment === 'producao' ? 'producao' : 'dev',
+    workspaceId: typeof stored.workspaceId === 'string' && stored.workspaceId ? stored.workspaceId : 'workspace_local',
+  }
+}
+
+export function saveBridgeConfig(config: BridgeConnectionConfig): void {
+  writeJson(BRIDGE_CONFIG_KEY, config)
 }

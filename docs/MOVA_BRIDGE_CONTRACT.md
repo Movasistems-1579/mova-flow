@@ -1,7 +1,7 @@
 # MOVA Flow | Contrato da Ponte Gestão ↔ Flow ↔ Connect
 
 > **Estado em 15/12/2026:** contrato **proposto e simulado localmente** no MOVA Flow
-> (versão 0.10.0, aba “Ponte MOVA”). **Nenhuma API descrita aqui existe ainda** no
+> (versão 0.13.0, aba “Ponte MOVA”). **Nenhuma API descrita aqui existe ainda** no
 > MOVA Gestão ou no MOVA Connect, nenhum sistema em produção foi conectado e nenhum
 > dado real trafega. Este documento define o que cada produto precisaria expor para a
 > ponte sair da simulação — sem presumir que já expõe.
@@ -187,7 +187,7 @@ máximo de 200); na versão real, fica no servidor, por workspace, com retençã
 - [ ] Banco decidido (Neon/Supabase), custo aprovado, SQL só com RLS/autorização revisadas.
 - [ ] Hospedagem/domínio escolhidos; publicar só após testar, sem custo pago sem aprovação.
 
-## 9. O que já está pronto nesta versão (0.10.0)
+## 9. O que já está pronto nesta versão (0.13.0 — ponte preparada)
 
 - Catálogo tipado de eventos e ações (`src/features/bridge/bridgeModel.ts`), com os
   mesmos nomes deste contrato.
@@ -195,6 +195,12 @@ máximo de 200); na versão real, fica no servidor, por workspace, com retençã
 - Caixa de eventos com simulação, status/trilha, motivo de ignorar e resultado da ação
   executada pelo motor de fluxos existente — tudo local, `simulated: true`.
 - Testes do modelo da ponte (roteamento, condição, sem regra, pausada, ação simulada, erro).
+- Camada de transporte pronta e testada (`src/features/bridge/bridgeTransport.ts`):
+  envelope v1 validado (malformado rejeitado com motivo), idempotência por `id`
+  (duplicado ignorado), assinatura HMAC-SHA256 com janela anti-replay, fila de ações
+  de saída com retry/backoff/limite e adaptadores por destino (simulado padrão;
+  HTTP atrás de interface, sem URL nada sai da máquina), saúde da conexão e checklist
+  de ativação na tela. Passo a passo em `docs/MOVA_BRIDGE_GO_LIVE.md`.
 
 Trocar a simulação pela integração real deve significar trocar **transporte e
 credenciais**, não reescrever regras, eventos ou ações.

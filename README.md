@@ -1,4 +1,4 @@
-# MOVA Flow | 0.12.0 — automação para qualquer negócio + Ponte MOVA (site funcional local)
+# MOVA Flow | 0.13.0 — automação para qualquer negócio + Ponte MOVA preparada, aprovação e espera
 
 ![MOVA Flow](public/mova-flow-logo.svg)
 
@@ -34,18 +34,34 @@ do produto: o mesmo desenho serve para qualquer negócio.
   são reconhecidos), execução real pelo motor local e resultado etapa por etapa.
 - **Execuções** — histórico persistido localmente (até 200), detalhe com status, duração,
   etapas executadas, entrada, variáveis finais e erro; limpar histórico.
-- **Ponte MOVA** — a ponte Gestão ↔ Flow ↔ Connect funcionando de forma **simulada/local**:
+- **Ponte MOVA preparada para ligar** — a ponte Gestão ↔ Flow ↔ Connect com transporte
+  pronto e testado, ainda **não conectada** a nenhum sistema real:
   catálogo de eventos dos dois sentidos (orçamento aprovado/sem resposta, agendamento,
   pagamento, estoque mínimo, prazo vencendo; novo lead, resposta, aniversário, campanha,
   e-mail falhou; mais webhook genérico), regras de roteamento editáveis
   (evento → condição → ação de destino), caixa de eventos com simulação de recebimento,
-  status/trilha (recebido → roteado → executado/ignorado/erro) e ação executada pelo motor
-  de fluxos. Nada é enviado ao Connect nem criado no Gestão. Contrato proposto em
-  `docs/MOVA_BRIDGE_CONTRACT.md`.
+  status/trilha (recebido → roteado → executado/ignorado/erro/rejeitado) e ação executada
+  pelo motor de fluxos. Envelope de webhook validado, idempotência (duplicado não executa
+  duas vezes), assinatura HMAC-SHA256 com janela anti-replay, fila de ações de saída com
+  retry/backoff, tela de preparação (URLs não secretas, ambiente, saúde da conexão, teste
+  simulado e checklist do que falta). Nada é enviado ao Connect nem criado no Gestão.
+  Contrato em `docs/MOVA_BRIDGE_CONTRACT.md` e passo a passo para ligar de verdade em
+  `docs/MOVA_BRIDGE_GO_LIVE.md`.
+- **Aprovação humana** — etapa que pausa o fluxo em “aguardando aprovação”, mostrando título,
+  mensagem e variáveis do momento, com botões Aprovar/Recusar na caixa de aprovações.
+  Aprovar continua do ponto onde parou; recusar segue o ramo de recusa. Decisão registrada
+  localmente (usuário deste navegador, quando, tempo aguardando).
+- **Espera** — etapa que aguarda duração (minutos/horas/dias), dias úteis ou até um horário.
+  O estado “aguardando até …” fica salvo e sobrevive a recarregar; ao vencer, retoma ao
+  reabrir o app. Na demonstração local dá para avançar agora, com registro. Não há
+  agendamento em servidor nesta versão.
 - **Integrações** — tela honesta do que está planejado/não conectado: CRM e vendas,
   WhatsApp/e-mail/atendimento, pagamentos e financeiro, agenda/tarefas/formulários, APIs e
   webhooks genéricos, MOVA Gestão, MOVA Connect, MOVA ID, banco de dados, login e hospedagem —
   e o que cada conexão exige decidir.
+- **Templates com aprovação/espera** — “Proposta sem resposta → espera 2 dias → aprovação →
+  follow-up” e “Pagamento confirmado → aprovação → confirmação ao cliente” já vêm prontos
+  para testar pausa, decisão e retomada.
 - **Templates iniciais genéricos** (só na primeira abertura, editáveis e excluíveis, agrupados
   por área): [Vendas] novo lead → qualificação e follow-up; [Vendas] proposta sem resposta →
   lembrete; [Financeiro] pagamento confirmado → confirmação e próxima tarefa; [Operações]
@@ -107,6 +123,17 @@ depois da primeira visita. Sem hospedagem, dá para testar no computador com
 `npm run build && npm run preview` e abrir pelo celular na mesma rede, mas a instalação
 na tela de início e o offline completo exigem o endereço HTTPS publicado.
 
+## Publicação (GitHub Pages)
+
+O site é publicado pelo GitHub Actions (`.github/workflows/deploy-pages.yml`): em push na
+`main`, instala dependências, roda typecheck/testes, gera o build e publica o `dist/` no
+GitHub Pages, em `https://movasistems-1579.github.io/mova-flow/`. A base do Vite é relativa
+(`./`), então assets, logo, manifest e service worker funcionam nesse subcaminho e também
+localmente. Se o Pages ainda não estiver ativado no repositório, o clique que falta é:
+**Settings → Pages → Build and deployment → Source: GitHub Actions**. Publicar o site
+estático não conecta backend nem produção de Gestão/Connect: continua tudo local/simulado
+no navegador de quem abre.
+
 ## Executar localmente
 
 Requisitos: Node.js 20.19+ (ou LTS compatível) e npm.
@@ -140,6 +167,12 @@ números exatos.
 - `src/features/bridge/bridgeModel.ts` — modelo tipado da ponte: fontes/destinos
   (`gestao`, `connect`, `generic`), catálogo de eventos e ações, regras de roteamento com
   condição simples e processamento simulado usando o motor de fluxos. Sem nenhuma chamada externa.
+- `src/features/bridge/bridgeTransport.ts` — transporte da ponte preparada: envelope
+  validado, idempotência, assinatura HMAC, fila de saída com retry, adaptadores
+  (simulado padrão; HTTP atrás de interface) e saúde da conexão/checklist.
+- Motor com pausa/retomada: aprovação humana e espera são nós do motor
+  (`approval`/`wait` em `executeWorkflow.ts`); o estado pausado é persistido na execução
+  e retomado inclusive depois de recarregar a página.
 - Motor existente reaproveitado sem reescrita: `src/features/workflows/validateWorkflow.ts` e
   `executeWorkflow.ts` (`manual_trigger`, `set_values`, `condition`, `finish`). Não executa código
   arbitrário nem chama serviços externos.
@@ -148,7 +181,9 @@ números exatos.
   fluxos de exemplo.
 - `src/lib/localStore.ts` — persistência em `localStorage`
   (`mova-flow:v1:workflows`, `mova-flow:v1:executions`, `mova-flow:v1:bridge-rules`,
-  `mova-flow:v1:bridge-events`); exemplos só na primeira abertura.
+  `mova-flow:v1:bridge-events`, `mova-flow:v1:bridge-outbound-queue`,
+  `mova-flow:v1:bridge-config`); exemplos só na primeira abertura. Configuração da ponte
+  guardada aqui é só URL/ambiente/workspace — segredo nunca fica no navegador.
 - `database/migrations/` e `docs/` — referência e especificações; **SQL não aplicado**.
 
 ## O que ainda depende de decisão (backend/integração)
