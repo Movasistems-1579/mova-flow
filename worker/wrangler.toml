@@ -1,3 +1,11 @@
+# MOVA Flow Bridge — Ponte MOVA 0.15.1 (Cloudflare Worker + D1).
+# Arquivo versionável: contém só nomes públicos (URLs e bindings).
+# NENHUM segredo aqui — segredos são `wrangler secret put` (ver worker/README.md).
+# Publicar exige autorização expressa do João.
+# CONFERIDO na conta em 2026-12-15: bindings/cron/compat batem, MAS o código
+# publicado diverge do local (hash/bytes) e PROD_DESTINATION_URL_GESTAO é
+# SECRET em produção — NÃO redeployar a Ponte com este arquivo sem reconciliar
+# código e preservar esse secret (definir var vazia apagaria o destino Gestão).
 name = "mova-flow-bridge"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
@@ -11,10 +19,46 @@ database_id = "SUBSTITUIR_PELO_ID_DO_D1"
 [triggers]
 crons = ["* * * * *"]
 
-# Segredo obrigatório (nunca neste arquivo):
-#   wrangler secret put BRIDGE_MASTER_KEY
-# Gere 32 bytes aleatórios em base64 e guarde só como secret do Worker.
+# Destinos públicos (URLs, sem segredo). Separação estrita no código
+# (destinationConfig em src/index.js):
+# - ação de TESTE (simulated/test) só entrega ao destino DEV_*;
+# - ação REAL entrega ao destino configurado na tela (D1) ou ao PROD_*;
+# - teste nunca cai em produção e ação real nunca cai em dev.
+# Gestão produção: PROD_DESTINATION_URL_GESTAO existe em produção como
+# secret_text (conferido 2026-12-15, health gestao=true) — por isso NÃO é
+# definido em [vars] aqui: var vazia sobrescreveria/apagaria esse destino.
+[vars]
+DEV_DESTINATION_URL_CONNECT = "https://mova-connect-bridge-dev.jotav031501.workers.dev"
+DEV_DESTINATION_URL_GESTAO = "https://mova-gestao-bridge-dev.jotav031501.workers.dev"
+PROD_DESTINATION_URL_CONNECT = "https://mova-connect.jotav031501.workers.dev"
+# PROD_DESTINATION_URL_GESTAO: secret em produção, nunca var aqui (ver acima).
 
+# Service bindings Worker->Worker (fetch público entre workers.dev do mesmo
+# dono não funciona). O código escolhe o binding pelo host do destino:
+# CONNECT_SERVICE (produção), CONNECT_DEV_SERVICE e GESTAO_DEV_SERVICE (dev).
+# Conferidos na conta Cloudflare em 2026-12-15: CONNECT_SERVICE=mova-connect,
+# CONNECT_DEV_SERVICE=mova-connect-bridge-dev, GESTAO_DEV_SERVICE=mova-gestao-bridge-dev.
 [[services]]
 binding = "CONNECT_SERVICE"
 service = "mova-connect"
+
+[[services]]
+binding = "CONNECT_DEV_SERVICE"
+service = "mova-connect-bridge-dev"
+
+[[services]]
+binding = "GESTAO_DEV_SERVICE"
+service = "mova-gestao-bridge-dev"
+
+# Segredos obrigatórios (nunca neste arquivo, nunca no repositório/ZIP/chat):
+#   wrangler secret put BRIDGE_MASTER_KEY
+#   wrangler secret put DEV_DESTINATION_SECRET_CONNECT
+#   wrangler secret put DEV_DESTINATION_SECRET_GESTAO
+#   wrangler secret put DEV_WEBHOOK_SECRET_GESTAO
+#   wrangler secret put DEV_WEBHOOK_SECRET_CONNECT
+#   wrangler secret put PROD_DESTINATION_SECRET_CONNECT
+#   wrangler secret put PROD_DESTINATION_SECRET_GESTAO
+#   wrangler secret put PROD_DESTINATION_URL_GESTAO
+#   wrangler secret put PROD_WEBHOOK_SECRET_GESTAO
+#   wrangler secret put PROD_WEBHOOK_SECRET_CONNECT  (ausente na lista de
+#     bindings conferida em 2026-12-15 — reconciliar antes de redeploy)

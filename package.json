@@ -15,7 +15,9 @@
     "test:watch": "vitest",
     "test:engine": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:node": "node --experimental-strip-types --test tests/*.test.mjs",
-    "test:worker": "node --test worker/test/*.test.mjs"
+    "test:worker": "node --test worker/test/*.test.mjs",
+    "icons": "python3 scripts/generate-icons.py",
+    "verify": "npm run typecheck && npm test && npm run test:engine && npm run test:worker && npm run build"
   },
   "dependencies": {
     "@fontsource/montserrat": "5.2.8",

@@ -241,3 +241,16 @@ não fazem parte da marca.
 ## Ícone na Tela de Início
 
 O ícone de instalação usa PNG da logo oficial exata do MOVA (`apple-touch-icon.png` 180×180 para iOS, `icon-192.png` e `icon-512.png` no manifest, `icon-maskable-512.png` para máscara), porque o iOS não aceita SVG como apple-touch-icon. Só recorte de margem vazia e redimensionamento proporcional com fundo branco, sem girar, espelhar ou redesenhar a marca.
+
+## Pacote crítico Flow/Ponte (15/12/2026)
+
+Site v0.18.1 republicado via Cloudflare Pages Direct Upload (push no GitHub
+não faz auto-deploy), com ícones PNG regeneráveis (`npm run icons`, a partir
+da logo oficial), CI sem deploy (`.github/workflows/ci.yml`) e Ponte 0.15.1
+versionável em `worker/`. A Ponte **não foi redeployada**: bindings conferidos
+na conta, mas o código publicado diverge do local e
+`PROD_DESTINATION_URL_GESTAO` é secret em produção — reconciliar antes de
+redeployar, preservando D1/secrets/bindings/cron/claim/destinos. Detalhe em
+`docs/PACOTE_CRITICO_FLOW_DEV.md`. PNG binário não entra no snapshot do
+GitHub (limitação do conector): ícones vivem em `public/` local, no ZIP e no
+site publicado. Envio real continua desligado; Connect/Gestão não tocados.

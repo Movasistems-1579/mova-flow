@@ -280,3 +280,16 @@ verdade, com aprovação dele.
 - Site **0.18.1** como app de edição que abre em Fotos/editor, menu Fotos, Modelos, Automação e Mais; Automação agrupa Ponte MOVA, fluxos, execuções e integrações sem trocar backend/dados locais. Tipografia Montserrat somente na aba Fotos: títulos 500, subtítulos/textos 400, informações secundárias 300, prévia e PNG; a regra tipográfica não muda cores/funções nem o restante do Flow. Photo Studio publicado na 0.18.1 com presets de tipografia/layout MOVESCOLAR clássico (criado-mudo) e amplo selecionáveis em Texto/Modelos (15/12/2026, autorização expressa do João): ajustes, filtros, textos, camadas, undo/redo, recorte, 10 modelos, exportação PNG/JPG em 4 formatos; limitações em docs/PHOTO_STUDIO_DEV_2026-12-15.md.
 - Layout MOVESCOLAR da referência do João, logo oficial laranja exata no canto inferior direito da foto, textos editáveis, arrastar/zoom, PNG 1080×1350 ou 1080×1080.
 - Tudo no navegador; foto não é enviada nem publicada pelo editor.
+
+## Atualização 15/12/2026 — Pacote crítico Flow/Ponte
+
+- Site Flow v0.18.1 republicado via Cloudflare Pages Direct Upload
+  (https://mova-flow.pages.dev/); push no GitHub não faz auto-deploy.
+  Fotos, preset MOVESCOLAR clássico padrão, logos e Montserrat preservados.
+- CI sem deploy, ícones PNG regeneráveis com `npm run icons` e Ponte 0.15.1
+  versionável em `worker/` (detalhe em `docs/PACOTE_CRITICO_FLOW_DEV.md`).
+- Ponte **não redeployada**: código publicado diverge do local e
+  `PROD_DESTINATION_URL_GESTAO` é secret em produção; reconciliar byte a
+  byte preservando D1/secrets/bindings/cron/claim/destinos antes de redeploy.
+- PNG binário não entra no snapshot do GitHub; ícones estão em `public/`
+  local, no ZIP e no site. Envio continua desligado, sem segredos no pacote.

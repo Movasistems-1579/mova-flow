@@ -27,3 +27,44 @@ pela API do Cloudflare com binding D1 + secret + cron. Nunca coloque segredo
 neste repositório, no ZIP ou no chat.
 
 Testes: `npm run test:worker` na raiz do projeto.
+
+## Destinos dev × produção (0.15.1, versionável)
+
+`wrangler.toml` versiona os destinos públicos e os service bindings; segredos
+ficam só como secrets do Worker. Separação estrita em `destinationConfig`
+(`src/index.js`), coberta por `worker/test/bridge-worker.test.mjs`:
+
+- **Teste só em dev:** ação `simulated/test` só entrega a
+  `DEV_DESTINATION_URL_CONNECT` / `DEV_DESTINATION_URL_GESTAO`; sem destino dev,
+  fica `aguardando_destino` — nunca entrega a produção.
+- **Real só em produção:** ação real entrega ao destino configurado na tela
+  (D1, cifrado) ou ao fallback `PROD_DESTINATION_URL_CONNECT` /
+  `PROD_DESTINATION_URL_GESTAO`. Conferido na conta em 2026-12-15:
+  `PROD_DESTINATION_URL_GESTAO` existe em produção como **secret** (health
+  `gestao: true`), por isso não é definido em `[vars]` no `wrangler.toml` —
+  uma var vazia sobrescreveria/apagaria esse destino num redeploy.
+- **Service bindings:** `CONNECT_SERVICE` (produção), `CONNECT_DEV_SERVICE` e
+  `GESTAO_DEV_SERVICE` (dev), escolhidos pelo host do destino em
+  `attemptDelivery`.
+- **Health:** `GET /health` (e `/`) retorna `version: "0.15.1"`,
+  `destinationsConfigured` e `devDestinationsConfigured` (só booleanos, sem
+  segredo nem dado pessoal) e contadores.
+
+Segredos esperados (nomes apenas): `BRIDGE_MASTER_KEY`,
+`DEV_DESTINATION_SECRET_CONNECT`, `DEV_DESTINATION_SECRET_GESTAO`,
+`DEV_WEBHOOK_SECRET_GESTAO`, `DEV_WEBHOOK_SECRET_CONNECT`,
+`PROD_DESTINATION_SECRET_CONNECT`, `PROD_DESTINATION_SECRET_GESTAO`,
+`PROD_DESTINATION_URL_GESTAO` (secret), `PROD_WEBHOOK_SECRET_GESTAO`.
+`PROD_WEBHOOK_SECRET_CONNECT` não constava na lista de bindings conferida
+em 2026-12-15 — reconciliar antes de qualquer redeploy.
+
+> **Conferência em produção (2026-12-15, sem redeploy da Ponte):** bindings
+> D1 `DB`, service bindings, cron de 1 min, `compatibility_date` e URLs
+> dev/prod do Connect batem com este arquivo; health 0.15.1 `claimed: true`,
+> destinos gestão/connect e dev gestão/connect `true`. **Porém** o código
+> publicado diverge do local (hash/bytes diferentes) e
+> `PROD_DESTINATION_URL_GESTAO` é secret em produção, então a Ponte **não
+> foi redeployada** — reconciliar o código byte a byte e preservar
+> D1/secrets/bindings/cron/claim/destinos antes de qualquer redeploy.
+> `database_id` segue placeholder neste arquivo (ID real só no registro
+> local de rollback, fora do repositório público).
