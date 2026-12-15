@@ -1,4 +1,4 @@
-# MOVA Flow | 0.9.0 — automação para qualquer negócio (site funcional local)
+# MOVA Flow | 0.10.0 — automação para qualquer negócio + Ponte MOVA (site funcional local)
 
 Automação de processos para **qualquer negócio** — vendas, atendimento, financeiro,
 operações, marketing e administrativo: **quando algo acontece, faça outra coisa**.
@@ -6,9 +6,11 @@ Comércio, serviços, clínicas, escritórios, oficinas, marcenarias, e-commerce
 empresa de uma pessoa só: se existe uma rotina repetida com regra clara, ela pode virar fluxo.
 
 O Flow orquestra eventos entre as ferramentas que a empresa já usa (CRM, WhatsApp, e-mail,
-pagamentos, agenda, formulários, APIs/webhooks). Dentro do ecossistema MOVA, **MOVA Gestão**
-(gestão para marcenarias, em produção) e **MOVA Connect** (contatos e comunicação) entram como
-integrações — são um ponto de partida, não o limite do produto.
+pagamentos, agenda, formulários, APIs/webhooks). Dentro do ecossistema MOVA, ele é a **ponte
+entre o MOVA Gestão** (gestão para marcenarias, em produção) **e o MOVA Connect** (contatos e
+comunicação): Gestão registra, Flow decide, Connect comunica — e no sentido inverso, Connect
+escuta, Flow decide, Gestão age. Gestão e Connect são as primeiras integrações, não o limite
+do produto: o mesmo desenho serve para qualquer negócio.
 
 > **Estado atual, sem maquiagem:** esta versão funciona 100% no navegador, com dados salvos no
 > `localStorage` deste aparelho. Nenhum serviço externo, banco de dados, login (MOVA ID) ou
@@ -30,6 +32,14 @@ integrações — são um ponto de partida, não o limite do produto.
   são reconhecidos), execução real pelo motor local e resultado etapa por etapa.
 - **Execuções** — histórico persistido localmente (até 200), detalhe com status, duração,
   etapas executadas, entrada, variáveis finais e erro; limpar histórico.
+- **Ponte MOVA** — a ponte Gestão ↔ Flow ↔ Connect funcionando de forma **simulada/local**:
+  catálogo de eventos dos dois sentidos (orçamento aprovado/sem resposta, agendamento,
+  pagamento, estoque mínimo, prazo vencendo; novo lead, resposta, aniversário, campanha,
+  e-mail falhou; mais webhook genérico), regras de roteamento editáveis
+  (evento → condição → ação de destino), caixa de eventos com simulação de recebimento,
+  status/trilha (recebido → roteado → executado/ignorado/erro) e ação executada pelo motor
+  de fluxos. Nada é enviado ao Connect nem criado no Gestão. Contrato proposto em
+  `docs/MOVA_BRIDGE_CONTRACT.md`.
 - **Integrações** — tela honesta do que está planejado/não conectado: CRM e vendas,
   WhatsApp/e-mail/atendimento, pagamentos e financeiro, agenda/tarefas/formulários, APIs e
   webhooks genéricos, MOVA Gestão, MOVA Connect, MOVA ID, banco de dados, login e hospedagem —
@@ -75,7 +85,10 @@ números exatos.
 ## Arquitetura desta versão
 
 - React 19 + TypeScript + Vite 6, sem biblioteca de UI nem roteador: navegação por estado entre
-  Visão geral, Fluxos, Integrações e Execuções.
+  Visão geral, Fluxos, Ponte MOVA, Integrações e Execuções.
+- `src/features/bridge/bridgeModel.ts` — modelo tipado da ponte: fontes/destinos
+  (`gestao`, `connect`, `generic`), catálogo de eventos e ações, regras de roteamento com
+  condição simples e processamento simulado usando o motor de fluxos. Sem nenhuma chamada externa.
 - Motor existente reaproveitado sem reescrita: `src/features/workflows/validateWorkflow.ts` e
   `executeWorkflow.ts` (`manual_trigger`, `set_values`, `condition`, `finish`). Não executa código
   arbitrário nem chama serviços externos.
@@ -83,7 +96,8 @@ números exatos.
   definir valores (sim) + definir valores (não) na definição do motor; leitura de `chave = valor`;
   fluxos de exemplo.
 - `src/lib/localStore.ts` — persistência em `localStorage`
-  (`mova-flow:v1:workflows`, `mova-flow:v1:executions`); exemplos só na primeira abertura.
+  (`mova-flow:v1:workflows`, `mova-flow:v1:executions`, `mova-flow:v1:bridge-rules`,
+  `mova-flow:v1:bridge-events`); exemplos só na primeira abertura.
 - `database/migrations/` e `docs/` — referência e especificações; **SQL não aplicado**.
 
 ## O que ainda depende de decisão (backend/integração)
@@ -96,7 +110,9 @@ Nada disto foi feito nesta versão, de propósito:
 2. **MOVA ID / auth** — login compartilhado proposto, permissões por produto e isolamento de dados.
 3. **APIs de integração** — como cada sistema (CRM, pagamentos, agenda, formulários, Gestão,
    Connect) avisa eventos por webhook/API, autenticação entre serviços, idempotência e registro
-   de execuções no servidor.
+   de execuções no servidor. Para a ponte Gestão↔Connect, o desenho proposto e o checklist do
+   que cada produto precisa expor estão em `docs/MOVA_BRIDGE_CONTRACT.md` — nenhuma dessas APIs
+   existe ainda.
 4. **Envio real** — e-mail/WhatsApp com provedor definido, consentimento, LGPD e descadastramento;
    se o canal for o MOVA Connect, a automação de envio dele ainda precisa ser validada em produção.
 5. **Hospedagem e domínio** — Cloudflare Pages ou outra; publicar só após testar, sem custo pago

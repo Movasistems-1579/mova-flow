@@ -6,12 +6,18 @@ import {
   parseKeyValues, stepLabels, toDefinition,
   type EditorStep, type StoredExecution, type StoredWorkflow, type WorkflowCategory,
 } from '../features/workflows/editorModel.ts'
-import { loadExecutions, loadWorkflows, saveExecutions, saveWorkflows } from '../lib/localStore.ts'
+import { BridgePanel } from './BridgePanel.tsx'
+import type { BridgeEventRecord, BridgeRule } from '../features/bridge/bridgeModel.ts'
+import {
+  loadBridgeEvents, loadBridgeRules, loadExecutions, loadWorkflows,
+  saveBridgeEvents, saveBridgeRules, saveExecutions, saveWorkflows,
+} from '../lib/localStore.ts'
 
-type Section = 'overview' | 'flows' | 'integrations' | 'executions'
+type Section = 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions'
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'overview', label: 'Visão geral' },
   { id: 'flows', label: 'Fluxos' },
+  { id: 'bridge', label: 'Ponte MOVA' },
   { id: 'integrations', label: 'Integrações' },
   { id: 'executions', label: 'Execuções' },
 ]
@@ -38,12 +44,16 @@ export function AppShell() {
   const [section, setSection] = useState<Section>('overview')
   const [workflows, setWorkflows] = useState<StoredWorkflow[]>(() => loadWorkflows())
   const [executions, setExecutions] = useState<StoredExecution[]>(() => loadExecutions())
+  const [bridgeRules, setBridgeRules] = useState<BridgeRule[]>(() => loadBridgeRules())
+  const [bridgeEvents, setBridgeEvents] = useState<BridgeEventRecord[]>(() => loadBridgeEvents())
   const [editingId, setEditingId] = useState<string | null>(null)
   const [runningId, setRunningId] = useState<string | null>(null)
   const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   useEffect(() => saveWorkflows(workflows), [workflows])
   useEffect(() => saveExecutions(executions), [executions])
+  useEffect(() => saveBridgeRules(bridgeRules), [bridgeRules])
+  useEffect(() => saveBridgeEvents(bridgeEvents), [bridgeEvents])
   const editing = workflows.find((w) => w.id === editingId) ?? null
   const running = workflows.find((w) => w.id === runningId) ?? null
   const selectedExecution = executions.find((e) => e.id === selectedExecutionId) ?? null
@@ -128,7 +138,8 @@ export function AppShell() {
         {notice && <p className="notice" role="status">{notice}</p>}
         {section === 'overview' && !editing && !running && (
           <Overview stats={stats} workflows={workflows} executions={executions}
-            onCreate={createWorkflow} onOpenFlows={() => go('flows')}
+            bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
+            onCreate={createWorkflow} onOpenFlows={() => go('flows')} onOpenBridge={() => go('bridge')}
             onRun={(w) => { setSection('flows'); setRunningId(w.id) }}
             onOpenExecution={(e) => { setSection('executions'); setSelectedExecutionId(e.id) }} />
         )}
@@ -148,6 +159,11 @@ export function AppShell() {
           <RunPanel key={running.id} workflow={running} onBack={() => setRunningId(null)}
             onRun={(t) => void runWorkflow(running, t)} />
         )}
+        {section === 'bridge' && !editing && !running && (
+          <BridgePanel rules={bridgeRules} events={bridgeEvents}
+            onRulesChange={setBridgeRules} onEventsChange={setBridgeEvents}
+            onNotice={setNotice} />
+        )}
         {section === 'integrations' && !editing && !running && <Integrations />}
         {section === 'executions' && !editing && !running && (
           <ExecutionList executions={executions} selected={selectedExecution}
@@ -158,7 +174,7 @@ export function AppShell() {
               }
             }} />
         )}
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.9.0 · DADOS LOCAIS NESTE NAVEGADOR</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.10.0 · DADOS LOCAIS NESTE NAVEGADOR</footer>
       </section>
     </main>
   )
@@ -167,10 +183,11 @@ export function AppShell() {
 function Overview(props: {
   stats: { flows: number; active: number; executions: number; succeeded: number; failed: number }
   workflows: StoredWorkflow[]; executions: StoredExecution[]
-  onCreate: () => void; onOpenFlows: () => void
+  bridgeRules: BridgeRule[]; bridgeEvents: BridgeEventRecord[]
+  onCreate: () => void; onOpenFlows: () => void; onOpenBridge: () => void
   onRun: (w: StoredWorkflow) => void; onOpenExecution: (e: StoredExecution) => void
 }) {
-  const { stats, workflows, executions } = props
+  const { stats, workflows, executions, bridgeRules, bridgeEvents } = props
   const cards = [
     { label: 'Fluxos', value: stats.flows, detail: `${stats.active} ativo(s)` },
     { label: 'Execuções', value: stats.executions, detail: 'neste navegador' },
@@ -181,12 +198,19 @@ function Overview(props: {
     <section className="welcome">
       <p className="eyebrow">AUTOMAÇÃO DE PROCESSOS</p>
       <h2>Seus processos, em um só fluxo.</h2>
-      <p>Automação para qualquer negócio — vendas, atendimento, financeiro, operações, marketing e administrativo: quando algo acontece, faça outra coisa. Nesta versão você cria e executa fluxos de verdade no navegador, com templates genéricos simulando os eventos. Nenhum serviço externo está conectado ainda, e tudo fica salvo só neste aparelho. MOVA Gestão e MOVA Connect entram depois como integrações do ecossistema, não como limite do produto.</p>
+      <p>Automação para qualquer negócio — vendas, atendimento, financeiro, operações, marketing e administrativo: quando algo acontece, faça outra coisa. Nesta versão você cria e executa fluxos de verdade no navegador, com templates genéricos simulando os eventos. Nenhum serviço externo está conectado ainda, e tudo fica salvo só neste aparelho. Na aba Ponte MOVA, o Flow já faz a ponte simulada entre MOVA Gestão e MOVA Connect — evento de um lado, regra no meio, ação do outro — sem tocar em nenhum sistema em produção.</p>
       <div className="actions">
         <button type="button" className="btn btn-light" onClick={props.onCreate}>Novo fluxo</button>
         <button type="button" className="btn btn-ghost-light" onClick={props.onOpenFlows}>Ver fluxos</button>
+        <button type="button" className="btn btn-ghost-light" onClick={props.onOpenBridge}>Ponte Gestão ↔ Connect</button>
       </div>
     </section>
+    <p className="muted bridge-overview">
+      Ponte MOVA: {bridgeRules.filter((r) => r.enabled).length} regra(s) ativa(s) de {bridgeRules.length} ·{' '}
+      {bridgeEvents.length} evento(s) simulado(s) recebido(s) ·{' '}
+      {bridgeEvents.filter((e) => e.status === 'executado').length} executado(s).{' '}
+      <button type="button" className="link-btn" onClick={props.onOpenBridge}>Abrir a ponte</button>
+    </p>
     <div className="stat-grid" aria-label="Resumo">
       {cards.map((c) => (
         <article className="stat-card" key={c.label}>
@@ -516,8 +540,8 @@ function Integrations() {
     { name: 'Pagamentos e financeiro', status: 'Planejado', detail: 'Pagamento confirmado, boleto/pix vencendo, cobrança e recibo como gatilhos ou ações. Nenhum provedor de pagamento está conectado.' },
     { name: 'Agenda, tarefas e formulários', status: 'Planejado', detail: 'Agendamento criado, tarefa vencendo e formulário preenchido (site, landing page ou ferramenta externa) como início de fluxo.' },
     { name: 'APIs e webhooks genéricos', status: 'Planejado', detail: 'A forma universal de ligar qualquer negócio: um sistema avisa um evento, o Flow aplica a regra e chama outro sistema. O motor atual só executa etapas internas e determinísticas, sem chamar serviços externos nem executar código arbitrário.' },
-    { name: 'MOVA Gestão', status: 'Não conectado', detail: 'Uma das integrações do ecossistema MOVA: gestão para marcenarias, já em produção para MOVESCOLAR e JCS Móveis. O Flow não duplica o que o Gestão já faz por dentro; a integração futura seria por API/webhook, com eventos como orçamento aprovado ou sem resposta, agendamento, estoque mínimo, conta vencendo e resumo diário.' },
-    { name: 'MOVA Connect', status: 'Não conectado', detail: 'Outra integração do ecossistema MOVA: contatos, relacionamento e comunicação automatizada por e-mail. A integração futura permitiria disparar follow-ups e registrar comunicações pelo Connect, respeitando LGPD e descadastramento. Nada é enviado nesta versão.' },
+    { name: 'MOVA Gestão', status: 'Ponte simulada', detail: 'Na aba Ponte MOVA já dá para simular eventos do Gestão (orçamento aprovado/sem resposta, agendamento, pagamento, estoque mínimo, prazo vencendo) e ações de volta (tarefa, orçamento rascunho, agenda, status). O Gestão real, em produção para MOVESCOLAR e JCS Móveis, ainda não está conectado: falta API/webhook de eventos, MOVA ID e permissões. O Flow não duplica o que o Gestão já faz por dentro.' },
+    { name: 'MOVA Connect', status: 'Ponte simulada', detail: 'Na aba Ponte MOVA já dá para simular eventos do Connect (novo lead, resposta, aniversário, campanha, e-mail falhou) e ações de volta (mensagem, follow-up, registro de comunicação). O Connect real ainda não está conectado e nada é enviado: falta validar automação/envio, API, consentimento e descadastramento (LGPD).' },
     { name: 'MOVA ID (login compartilhado)', status: 'Proposto', detail: 'Identidade única proposta para o ecossistema, com permissões por produto e isolamento de dados entre apps e empresas. Ainda não existe no Flow: hoje não há login.' },
     { name: 'Banco de dados', status: 'Não conectado', detail: 'Hoje fluxos e execuções ficam no localStorage deste navegador. Banco (Neon, Supabase ou outro) exige decidir projeto, custo, isolamento por empresa e aplicar SQL com RLS/autorização revisadas.' },
     { name: 'Login e usuários (auth)', status: 'Não conectado', detail: 'Ainda não há contas nem permissões. Qualquer pessoa com acesso a este navegador vê os dados locais.' },

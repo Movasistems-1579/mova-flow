@@ -3,10 +3,18 @@ import {
   type StoredExecution,
   type StoredWorkflow,
 } from '../features/workflows/editorModel.ts'
+import {
+  seedBridgeRules,
+  type BridgeEventRecord,
+  type BridgeRule,
+} from '../features/bridge/bridgeModel.ts'
 
 const WORKFLOWS_KEY = 'mova-flow:v1:workflows'
 const EXECUTIONS_KEY = 'mova-flow:v1:executions'
 const SEEDED_KEY = 'mova-flow:v1:seeded'
+const BRIDGE_RULES_KEY = 'mova-flow:v1:bridge-rules'
+const BRIDGE_EVENTS_KEY = 'mova-flow:v1:bridge-events'
+const BRIDGE_SEEDED_KEY = 'mova-flow:v1:bridge-seeded'
 
 function readJson<T>(key: string): T | null {
   try {
@@ -69,4 +77,58 @@ export function loadExecutions(): StoredExecution[] {
 export function saveExecutions(executions: StoredExecution[]): void {
   // Mantém o histórico enxuto para não estourar o localStorage.
   writeJson(EXECUTIONS_KEY, executions.slice(0, 200))
+}
+
+function isBridgeRule(value: unknown): value is BridgeRule {
+  if (!value || typeof value !== 'object') return false
+  const r = value as Partial<BridgeRule>
+  return (
+    typeof r.id === 'string' &&
+    typeof r.name === 'string' &&
+    typeof r.eventType === 'string' &&
+    typeof r.actionId === 'string'
+  )
+}
+
+function isBridgeEvent(value: unknown): value is BridgeEventRecord {
+  if (!value || typeof value !== 'object') return false
+  const e = value as Partial<BridgeEventRecord>
+  return typeof e.id === 'string' && typeof e.eventType === 'string' && typeof e.status === 'string'
+}
+
+/** Na primeira abertura da ponte, cria as regras de exemplo Gestão↔Connect. Depois, respeita o usuário. */
+export function loadBridgeRules(): BridgeRule[] {
+  const stored = readJson<unknown[]>(BRIDGE_RULES_KEY)
+  if (Array.isArray(stored)) return stored.filter(isBridgeRule)
+  try {
+    if (localStorage.getItem(BRIDGE_SEEDED_KEY)) return []
+  } catch {
+    /* sem persistência, os exemplos voltam na próxima abertura */
+  }
+  const seeds = seedBridgeRules()
+  writeJson(BRIDGE_RULES_KEY, seeds)
+  try {
+    localStorage.setItem(BRIDGE_SEEDED_KEY, '1')
+  } catch {
+    /* idem */
+  }
+  return seeds
+}
+
+export function saveBridgeRules(rules: BridgeRule[]): void {
+  writeJson(BRIDGE_RULES_KEY, rules)
+  try {
+    localStorage.setItem(BRIDGE_SEEDED_KEY, '1')
+  } catch {
+    /* idem */
+  }
+}
+
+export function loadBridgeEvents(): BridgeEventRecord[] {
+  const stored = readJson<unknown[]>(BRIDGE_EVENTS_KEY)
+  return Array.isArray(stored) ? stored.filter(isBridgeEvent) : []
+}
+
+export function saveBridgeEvents(events: BridgeEventRecord[]): void {
+  writeJson(BRIDGE_EVENTS_KEY, events.slice(0, 200))
 }
