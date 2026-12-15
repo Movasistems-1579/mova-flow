@@ -1,0 +1,33 @@
+{
+  "background_color": "#ffffff",
+  "description": "Automação de processos para qualquer negócio, com a Ponte MOVA entre Gestão e Connect.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "./mova-flow-icon.svg",
+      "type": "image/svg+xml"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "any",
+      "src": "./mova-flow-icon.svg",
+      "type": "image/svg+xml"
+    },
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "./mova-flow-logo.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "id": "./",
+  "lang": "pt-BR",
+  "name": "MOVA Flow",
+  "orientation": "portrait",
+  "scope": "./",
+  "short_name": "MOVA Flow",
+  "start_url": "./",
+  "theme_color": "#111111"
+}
