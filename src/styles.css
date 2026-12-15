@@ -288,3 +288,101 @@ code{background:#ececea;color:var(--ink)}
   .bridge-arrow::after{display:none}
   .btn:hover,.flow-card:hover,.stat-card:hover,.row-card:hover,.module-card:hover{transform:none}
 }
+
+/* 0.12.0 — versão mobile de verdade + PWA instalável.
+   Celular primeiro (João usa iPhone): barra inferior fixa com safe-area,
+   telas em coluna única, polegar alcançando as ações, Ponte vertical.
+   Desktop não muda: a barra inferior só existe até 680px. */
+.mobile-nav{display:none}
+@media(max-width:680px){
+  /* Cabeçalho compacto: logo oficial + nada competindo com o conteúdo.
+     A navegação horizontal da 0.11 sai; quem navega é a barra inferior. */
+  .sidebar{position:sticky;top:0;z-index:20;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+    flex-direction:row;align-items:center;justify-content:space-between;gap:12px;
+    box-shadow:0 1px 0 rgba(255,255,255,.08)}
+  .sidebar .brand{margin:0}
+  .sidebar .brand-logo{width:56px;padding:6px 7px;border-radius:10px}
+  .sidebar nav,.sidebar .eyebrow,.sidebar-foot{display:none}
+  .sidebar::after{content:"LOCAL · SEM BACKEND";font-size:9px;letter-spacing:1.2px;
+    color:#b5b5b5;border:1px solid #3a3a3a;border-radius:30px;padding:7px 10px;white-space:nowrap}
+
+  /* Conteúdo com respiro para a barra inferior + área segura */
+  .content{padding:20px 16px calc(104px + env(safe-area-inset-bottom))}
+  .topbar{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+  .topbar h1{font-size:24px}
+  .topbar .eyebrow{display:none}
+  .env-pill{display:none}
+  footer{margin-top:34px}
+
+  /* Barra inferior fixa: 5 seções, alvo de 56px+, ativa bem marcada */
+  .mobile-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+    position:fixed;left:0;right:0;bottom:0;z-index:30;
+    background:rgba(17,17,17,.97);border-top:1px solid #2e2e2e;
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .mobile-nav-item{border:0;background:transparent;color:#a8a8a8;font:inherit;
+    min-height:56px;border-radius:12px;padding:7px 2px 5px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    font-size:11px;font-weight:600;line-height:1.1;
+    transition:color var(--dur-micro) linear,background-color var(--dur-micro) linear,transform var(--dur-micro) var(--ease-entra)}
+  .mobile-nav-item svg{width:23px;height:23px;flex:none}
+  .mobile-nav-item:active{transform:scale(.96)}
+  .mobile-nav-item.active{color:#fff;background:#2c2c2c;box-shadow:inset 0 3px 0 #fff}
+  .mobile-nav-item:focus-visible{outline:2px solid #fff;outline-offset:-2px;box-shadow:none}
+
+  /* Hero e ações ao alcance do polegar */
+  .welcome{padding:24px 18px;border-radius:var(--radius)}
+  .welcome h2{font-size:27px}
+  .welcome p{font-size:14px}
+  .welcome .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .welcome .actions .btn:first-child{grid-column:span 2}
+  .actions .btn{min-height:48px}
+  .flow-card .actions.wrap{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .flow-card .actions.wrap .btn:first-child{grid-column:span 2}
+  .toolbar{gap:10px}
+  .toolbar .btn{width:100%}
+  .section-heading{margin:28px 0 12px}
+
+  /* Editor e regras: coluna única, campos 16px (sem zoom no iOS),
+     ações finais grudadas acima da barra inferior */
+  .panel{padding:18px 16px}
+  .form-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+  .form-grid .span-2{grid-column:span 1}
+  .field input,.field select,.field textarea{font-size:16px;min-height:48px}
+  .step-card{padding:14px}
+  .step-head{flex-direction:column;align-items:stretch;gap:10px}
+  .step-head .step-number{margin:0}
+  .step-head .actions{display:grid;grid-template-columns:1fr 1fr 2fr;gap:8px;margin-top:0}
+  .editor-actions{position:sticky;bottom:calc(78px + env(safe-area-inset-bottom));z-index:10;
+    background:var(--bg);padding:10px 0 2px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .run-steps{line-height:1.9}
+
+  /* Ponte vertical: Gestão ↓ Flow ↓ Connect, sem apertar os nós.
+     A seta gira (indicador de direção); a marca MOVA nunca gira. */
+  .bridge-lane{flex-direction:column;align-items:stretch;text-align:center;gap:8px;padding:16px 14px}
+  .bridge-node{justify-content:center;width:100%;min-height:48px;font-size:14px}
+  .bridge-arrow{transform:rotate(90deg);min-width:0;height:30px;margin:0 auto}
+  .bridge-arrow::after{animation-name:bridge-flow-sm}
+  .bridge-lane p{text-align:left}
+  .bridge-status-list li{line-height:1.65}
+  .bridge-route{font-size:13px}
+
+  /* Listas, detalhe e tabelas sem rolagem horizontal em 360–430px */
+  .two-col{gap:20px}
+  .execution-item{min-height:56px;padding:14px}
+  .values-table{font-size:12.5px}
+  .values-table th,.values-table td{padding:8px 6px;overflow-wrap:anywhere}
+  .step-results pre{white-space:pre-wrap;overflow-wrap:anywhere}
+  .stat-grid{gap:10px}
+  .flow-card-head h2{font-size:15px;overflow-wrap:anywhere}
+  .badge{font-size:9.5px}
+  code{overflow-wrap:anywhere}
+}
+@media(max-width:380px){
+  .content{padding-left:13px;padding-right:13px}
+  .mobile-nav-item{font-size:10px}
+  .stat-value{font-size:27px}
+  .welcome h2{font-size:24px}
+}
+@media(prefers-reduced-motion:reduce){
+  .mobile-nav-item{transition:none}
+}

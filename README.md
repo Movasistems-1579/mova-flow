@@ -1,4 +1,4 @@
-# MOVA Flow | 0.11.0 — automação para qualquer negócio + Ponte MOVA (site funcional local)
+# MOVA Flow | 0.12.0 — automação para qualquer negócio + Ponte MOVA (site funcional local)
 
 ![MOVA Flow](public/mova-flow-logo.svg)
 
@@ -78,6 +78,34 @@ Polimento visual guiado pelas skills de design do João — `design_ui_ux`,
 - Responsivo pensado para o celular: navegação horizontal com encaixe, grades sem rolagem
   lateral, ações e campos em largura total quando ajuda o toque.
 
+
+## Versão mobile + PWA (0.12.0)
+
+Versão mobile de verdade, pensada para o iPhone, sem virar app de loja:
+
+- **Barra inferior fixa** com as cinco seções (Início, Fluxos, Ponte, Execuções,
+  Integrações), ícones e rótulos, alvos de toque de 56px+, seção ativa marcada e respeito
+  à área segura do iPhone (`safe-area-inset`). Nenhuma funcionalidade do desktop some.
+- **Telas mobile-first**: coluna única legível em 360–430px, ações principais em largura
+  total ou em grade de dois botões ao alcance do polegar, editor de fluxo e de regras da
+  ponte com campos de 16px (sem zoom automático no iOS), ações finais do editor grudadas
+  acima da barra inferior, Ponte MOVA em coluna vertical (Gestão ↓ Flow ↓ Connect) e
+  listas/tabelas sem rolagem horizontal. A marca MOVA nunca gira — só a seta de direção
+  do evento aponta para baixo.
+- **PWA instalável**: `public/manifest.webmanifest` (nome MOVA Flow, `display: standalone`,
+  tema preto e branco, ícones a partir da logo oficial exata), meta tags Apple
+  (`apple-mobile-web-app-capable`, título, barra de status, `apple-touch-icon`) e
+  `public/sw.js`, service worker simples registrado só no build de produção. Navegação é
+  rede-primeiro (cache só como reserva offline, para ninguém ficar preso em versão velha);
+  estáticos do próprio site usam cache com revalidação. Só GET da mesma origem; dados do
+  usuário continuam no `localStorage`, fora do cache.
+
+**Para instalar no iPhone** (depois que houver hospedagem HTTPS — hoje ainda **não está
+publicado**): abrir o endereço no Safari → Compartilhar → “Adicionar à Tela de Início”.
+Aí o Flow abre em tela cheia, com a logo oficial, e funciona offline com os dados locais
+depois da primeira visita. Sem hospedagem, dá para testar no computador com
+`npm run build && npm run preview` e abrir pelo celular na mesma rede, mas a instalação
+na tela de início e o offline completo exigem o endereço HTTPS publicado.
 
 ## Executar localmente
 

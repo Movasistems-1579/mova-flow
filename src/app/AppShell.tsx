@@ -21,6 +21,13 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'integrations', label: 'Integrações' },
   { id: 'executions', label: 'Execuções' },
 ]
+const MOBILE_NAV: { id: Section; label: string; icon: string }[] = [
+  { id: 'overview', label: 'Início', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z' },
+  { id: 'flows', label: 'Fluxos', icon: 'M6 3v6a3 3 0 0 0 3 3h9M18 21v-6a3 3 0 0 0-3-3H6M15 8l3 4-3 4M9 16l-3-4 3-4' },
+  { id: 'bridge', label: 'Ponte', icon: 'M4 7h13M13 3l4 4-4 4M20 17H7M11 13l-4 4 4 4' },
+  { id: 'executions', label: 'Execuções', icon: 'M8 5v14l11-7z' },
+  { id: 'integrations', label: 'Integrações', icon: 'M9 3v6M15 3v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v3' },
+]
 const STATUS_LABELS: Record<StoredWorkflow['status'], string> = {
   draft: 'Rascunho', active: 'Ativo', paused: 'Pausado', archived: 'Arquivado',
 }
@@ -173,8 +180,24 @@ export function AppShell() {
             }} />
         )}
         </div>
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.11.0 · DADOS LOCAIS NESTE NAVEGADOR</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.12.0 · DADOS LOCAIS NESTE NAVEGADOR</footer>
       </section>
+      <nav className="mobile-nav" aria-label="Navegação principal no celular">
+        {MOBILE_NAV.map((item) => {
+          const active = section === item.id || ((editing || running) && item.id === 'flows')
+          return (
+            <button key={item.id} type="button" className={`mobile-nav-item ${active ? 'active' : ''}`}
+              aria-current={active ? 'page' : undefined} aria-label={SECTIONS.find((x) => x.id === item.id)?.label}
+              onClick={() => go(item.id)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d={item.icon} fill="none" stroke="currentColor" strokeWidth="1.8"
+                  strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>{item.label}</span>
+            </button>
+          )
+        })}
+      </nav>
     </main>
   )
 }
@@ -434,7 +457,7 @@ function FlowEditor(props: {
       ) : (
         <p className="notice notice-ok" role="status">Fluxo válido pelo motor de execução. Pode executar.</p>
       )}
-      <div className="actions">
+      <div className="actions editor-actions">
         <button type="submit" className="btn btn-dark">Concluir edição</button>
         <button type="button" className="btn" disabled={issues.length > 0} onClick={props.onRun}>Executar agora</button>
       </div>
