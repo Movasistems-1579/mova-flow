@@ -430,3 +430,9 @@ alter table public.bridge_inbox enable row level security;
 - Não substitui MOVA ID/permissões por produto nem a validação LGPD do
   Connect; é a ligação mínima, com escopo mínimo, para sair da simulação
   em dev.
+
+> **Atualização 15/12/2026:** kit aplicado em branch dev
+> `mova-flow-bridge-dev` do repositório `Jotav031501-design/Mova-gestao-`
+> (commit `6c4b40e`), atrás de flag desligada. Produção não foi tocada;
+> falta ambiente dev Supabase, migration aplicada, secrets e ativação da ponte.
+> Detalhes em `docs/ponte-mova-flow.md` naquele repositório.

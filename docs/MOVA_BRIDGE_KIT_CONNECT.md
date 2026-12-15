@@ -439,3 +439,9 @@ export async function handleBridgeActions(env: BridgeEnv, req: Request): Promise
   (base legal, finalidade, retenção, direitos do titular); é a ligação
   mínima, com escopo mínimo, para sair da simulação em dev — com o portão
   de consentimento dentro do Connect, onde ele tem que estar.
+
+> **Atualização 15/12/2026:** kit aplicado em branch dev
+> `mova-flow-bridge-dev` do repositório `Jotav031501-design/Mova-Connect-`
+> (commit `a29ad38`), atrás de flag desligada, sem envio real de e-mail.
+> Produção não foi tocada; falta deploy dev, secrets, ativação da ponte e
+> validação do envio (Brevo). Detalhes em `docs/ponte-mova-flow.md` naquele repositório.
