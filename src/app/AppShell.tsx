@@ -63,6 +63,7 @@ function ValuesTable({ values }: { values: Record<string, unknown> }) {
 export function AppShell() {
   const [section, setSection] = useState<Section>('editor')
   const [editorFormat, setEditorFormat] = useState<'vertical' | 'square'>('vertical')
+  const [editorTemplate, setEditorTemplate] = useState<string | undefined>(undefined)
   const [workflows, setWorkflows] = useState<StoredWorkflow[]>(() => loadWorkflows())
   const [executions, setExecutions] = useState<StoredExecution[]>(() => loadExecutions())
   const [bridgeRules, setBridgeRules] = useState<BridgeRule[]>(() => loadBridgeRules())
@@ -235,7 +236,7 @@ export function AppShell() {
           </div>
         )}
         {section === 'models' && !editing && !running && (
-          <Models onOpenEditor={(format) => { setEditorFormat(format); go('editor') }} />
+          <Models onOpenEditor={(format, template) => { setEditorFormat(format); setEditorTemplate(template); go('editor') }} />
         )}
         {section === 'automation' && !editing && !running && (<>
           <AutomationHub stats={stats} bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
@@ -287,7 +288,7 @@ export function AppShell() {
           </Suspense>
         )}
         {section === 'editor' && !editing && !running && (
-          <Suspense fallback={<p className="muted">Abrindo o editor de fotos…</p>}><PhotoEditorPanel key={editorFormat} initialFormat={editorFormat} /></Suspense>
+          <Suspense fallback={<p className="muted">Abrindo o editor de fotos…</p>}><PhotoEditorPanel key={`${editorFormat}-${editorTemplate ?? 'salvo'}`} initialFormat={editorFormat} initialTemplate={editorTemplate} /></Suspense>
         )}
         {section === 'integrations' && !editing && !running && <Integrations />}
         {section === 'executions' && !editing && !running && (
@@ -303,7 +304,7 @@ export function AppShell() {
             }} />
         )}
         </div>
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.17.0 · PONTE NO CLOUDFLARE</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.18.0 · PONTE NO CLOUDFLARE</footer>
       </section>
       <nav className="mobile-nav" aria-label="Navegação principal no celular">
         {MOBILE_NAV.map((item) => {
@@ -325,27 +326,31 @@ export function AppShell() {
   )
 }
 
-function Models(props: { onOpenEditor: (format: 'vertical' | 'square') => void }) {
+function Models(props: { onOpenEditor: (format: 'vertical' | 'square', template?: string) => void }) {
   const models = [
-    { format: 'vertical' as const, name: 'MOVESCOLAR vertical', size: '1080 × 1350', detail: 'Layout principal para feed: topo, foto grande, logo laranja e título do projeto.' },
-    { format: 'square' as const, name: 'MOVESCOLAR quadrado', size: '1080 × 1080', detail: 'Mesmo layout em formato quadrado, para posts e recortes mais compactos.' },
+    { format: 'vertical' as const, template: 'portfolio', name: 'Portfólio de móveis planejados', size: '1080 × 1350', detail: 'Layout MOVESCOLAR principal, com logo, título e cidade editáveis.' },
+    { format: 'square' as const, template: 'antes-depois', name: 'Antes e depois', size: '1080 × 1080', detail: 'Duas fotos lado a lado para mostrar a transformação.' },
+    { format: 'vertical' as const, template: 'promocoes', name: 'Promoções', size: '1080 × 1350', detail: 'Chamada forte com selo e texto editáveis.' },
+    { format: 'vertical' as const, template: 'depoimentos', name: 'Depoimentos de clientes', size: '1080 × 1350', detail: 'Foto do projeto com fala do cliente.' },
+    { format: 'vertical' as const, template: 'stories', name: 'Stories', size: '1080 × 1920', detail: 'Tela cheia para Stories, editável no Photo Studio.' },
+    { format: 'square' as const, template: 'produtos', name: 'Divulgação de produtos', size: '1080 × 1080', detail: 'Produto ou detalhe em destaque.' },
   ]
   return (<>
     <section className="welcome models-welcome">
       <p className="eyebrow">MODELOS DE EDIÇÃO</p>
-      <h2>Escolha o formato e edite a foto.</h2>
-      <p>Modelos prontos da MOVESCOLAR, com logo, título e cidade editáveis na aba Fotos.</p>
+      <h2>Escolha um modelo e edite no Photo Studio.</h2>
+      <p>Modelos editáveis da MOVESCOLAR: foto, textos, cores, camadas e exportação PNG/JPG na aba Fotos.</p>
     </section>
     <div className="model-grid">
       {models.map((model) => (
-        <article className="flow-card model-card" key={model.format}>
+        <article className="flow-card model-card" key={model.template}>
           <div className={`model-preview ${model.format}`} aria-hidden="true">
-            <span>MOVESCOLAR</span><i /><b>M</b><strong>QUARTO DE CASAL</strong>
+            <span>MOVESCOLAR</span><i /><b>M</b><strong>{model.name.toUpperCase()}</strong>
           </div>
           <h2>{model.name}</h2>
           <p className="muted">{model.detail}</p>
-          <p className="muted small">{model.size} · PNG pronto para postar</p>
-          <button type="button" className="btn btn-dark" onClick={() => props.onOpenEditor(model.format)}>
+          <p className="muted small">{model.size} · PNG/JPG pronto para postar</p>
+          <button type="button" className="btn btn-dark" onClick={() => props.onOpenEditor(model.format, model.template)}>
             Usar este modelo
           </button>
         </article>
@@ -405,7 +410,7 @@ function More(props: {
         <p className="muted">Gestão e Connect se falam pela ponte, com aprovação e registro. Mensagem real só sai depois das validações e da sua aprovação.</p>
         <button type="button" className="btn" onClick={props.onOpenBridge}>Abrir Ponte MOVA</button></article>
       <article className="flow-card"><h2>Versão</h2>
-        <p className="muted">MOVA Flow 0.17.0 · Fotos como tela principal · Montserrat na aba Fotos.</p></article>
+        <p className="muted">MOVA Flow 0.18.0 · Fotos como tela principal · Montserrat na aba Fotos.</p></article>
     </div>
   </>)
 }

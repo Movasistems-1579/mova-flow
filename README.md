@@ -1,4 +1,4 @@
-# MOVA Flow | 0.17.0 — automação para qualquer negócio + Ponte MOVA com backend no ar, aprovação e espera
+# MOVA Flow | 0.18.0 — automação para qualquer negócio + Ponte MOVA com backend no ar, aprovação e espera
 
 ![MOVA Flow](public/mova-flow-logo.svg)
 
@@ -76,7 +76,7 @@ do produto: o mesmo desenho serve para qualquer negócio.
 - **Templates com aprovação/espera** — “Proposta sem resposta → espera 2 dias → aprovação →
   follow-up” e “Pagamento confirmado → aprovação → confirmação ao cliente” já vêm prontos
   para testar pausa, decisão e retomada.
-- **App de edição com aba Automação** — abre em Fotos/editor; menu Fotos, Modelos, Automação e Mais. Automação agrupa Ponte MOVA, fluxos, execuções e integrações sem trocar backend/dados locais. Editor de fotos MOVESCOLAR na aba Fotos com layout pronto da referência do João: fundo creme, topo MOVESCOLAR / MÓVEIS SOB MEDIDA, foto grande, logo oficial laranja no canto inferior direito, título e cidade editáveis. Escolher/trocar foto, arrastar para enquadrar, zoom, formato vertical 1080×1350 ou quadrado 1080×1080 e baixar PNG. Tudo no navegador; a foto não é enviada nem publicada. Tipografia da aba Fotos em Montserrat: títulos 500, subtítulos/textos 400 e informações secundárias 300, inclusive no PNG exportado.
+- **App de edição com aba Automação** — abre em Fotos/editor; menu Fotos, Modelos, Automação e Mais. Automação agrupa Ponte MOVA, fluxos, execuções e integrações sem trocar backend/dados locais. Editor de fotos MOVESCOLAR na aba Fotos com layout pronto da referência do João: fundo creme, topo MOVESCOLAR / MÓVEIS SOB MEDIDA, foto grande, logo oficial laranja no canto inferior direito, título e cidade editáveis. Escolher/trocar foto, arrastar para enquadrar, zoom, formato vertical 1080×1350 ou quadrado 1080×1080 e baixar PNG. Tudo no navegador; a foto não é enviada nem publicada. Tipografia da aba Fotos em Montserrat: títulos 500, subtítulos/textos 400 e informações secundárias 300, inclusive no PNG exportado. Photo Studio (0.18.0): ajustes, 7 filtros com intensidade e antes/depois, textos múltiplos arrastáveis, camadas com desfazer/refazer, recorte/rotação/espelhamento, 10 modelos editáveis e exportação 1080×1350, 1080×1080, 1080×1920 e 1920×1080 em PNG/JPG com qualidade ajustável; salvamento local do projeto.
 - **Templates iniciais genéricos** (só na primeira abertura, editáveis e excluíveis, agrupados
   por área): [Vendas] novo lead → qualificação e follow-up; [Vendas] proposta sem resposta →
   lembrete; [Financeiro] pagamento confirmado → confirmação e próxima tarefa; [Operações]
