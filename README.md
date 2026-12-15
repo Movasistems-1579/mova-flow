@@ -254,3 +254,7 @@ redeployar, preservando D1/secrets/bindings/cron/claim/destinos. Detalhe em
 `docs/PACOTE_CRITICO_FLOW_DEV.md`. PNG binário não entra no snapshot do
 GitHub (limitação do conector): ícones vivem em `public/` local, no ZIP e no
 site publicado. Envio real continua desligado; Connect/Gestão não tocados.
+
+> CI: arquivos em `.github/workflows/` estão no ZIP/local; push recusado
+> com 403 por falta de permissão de workflows do app do GitHub — liberar a
+> permissão ou subir manualmente para ativar. Sem isso, a CI não roda.

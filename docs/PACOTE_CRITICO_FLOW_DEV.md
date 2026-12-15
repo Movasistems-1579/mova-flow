@@ -63,6 +63,11 @@ idempotência, consentimento) e comportamento do app. Connect/Gestão/envio não
   MOVESCOLAR clássico padrão, logos e Montserrat preservados; ícones PNG
   em `public/` incluídos no upload. GitHub push não faz auto-deploy
   (Direct Upload manual).
+- **CI no GitHub pendente de permissão:** `.github/workflows/ci.yml` (sem
+  deploy) e `deploy-pages.yml` (só manual) estão no pacote local/ZIP, mas o
+  push foi recusado com 403 (`Resource not accessible by integration`) —
+  o app do GitHub não tem permissão de workflows neste repositório. Liberar
+  essa permissão ou subir os dois arquivos manualmente para ativar a CI.
 - Texto versionado no GitHub (`Movasistems-1579/mova-flow`) por snapshot:
   CI sem deploy, script de ícones e docs. **PNG binário não entra no
   snapshot** (limitação do conector): os ícones vivem em `public/` local,

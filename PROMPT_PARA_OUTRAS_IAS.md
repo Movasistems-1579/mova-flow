@@ -293,3 +293,7 @@ verdade, com aprovação dele.
   byte preservando D1/secrets/bindings/cron/claim/destinos antes de redeploy.
 - PNG binário não entra no snapshot do GitHub; ícones estão em `public/`
   local, no ZIP e no site. Envio continua desligado, sem segredos no pacote.
+
+> CI: arquivos em `.github/workflows/` estão no ZIP/local; push recusado
+> com 403 por falta de permissão de workflows do app do GitHub — liberar a
+> permissão ou subir manualmente para ativar. Sem isso, a CI não roda.
