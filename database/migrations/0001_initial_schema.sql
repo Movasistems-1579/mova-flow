@@ -1,0 +1,14 @@
+-- PREPARADO APENAS. NAO EXECUTADO NO NEON.
+-- Aplicar somente em branch de desenvolvimento MOVA Flow explicitamente aprovada.
+create extension if not exists pgcrypto;
+create table if not exists public.workspaces (id uuid primary key default gen_random_uuid(), name text not null, slug text not null unique, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create table if not exists public.workspace_members (workspace_id uuid not null references public.workspaces(id) on delete cascade, user_id text not null, role text not null default 'member' check (role in ('owner','admin','member','viewer')), created_at timestamptz not null default now(), primary key (workspace_id,user_id));
+create table if not exists public.workflows (id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.workspaces(id) on delete cascade, name text not null, description text, status text not null default 'draft' check (status in ('draft','active','paused','archived')), definition jsonb not null default '{"nodes":[],"edges":[]}'::jsonb, created_by text, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create table if not exists public.integrations (id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.workspaces(id) on delete cascade, provider text not null, display_name text not null, status text not null default 'pending' check (status in ('pending','connected','error','disabled')), secret_reference text, config jsonb not null default '{}'::jsonb, last_checked_at timestamptz, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create table if not exists public.workflow_executions (id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.workspaces(id) on delete cascade, workflow_id uuid not null references public.workflows(id) on delete cascade, status text not null default 'queued' check (status in ('queued','running','succeeded','failed','cancelled')), input jsonb not null default '{}'::jsonb, output jsonb, error_message text, started_at timestamptz, finished_at timestamptz, created_at timestamptz not null default now());
+create index if not exists workflows_workspace_updated_idx on public.workflows(workspace_id,updated_at desc);
+create index if not exists integrations_workspace_idx on public.integrations(workspace_id);
+create index if not exists executions_workspace_created_idx on public.workflow_executions(workspace_id,created_at desc);
+create index if not exists executions_workflow_created_idx on public.workflow_executions(workflow_id,created_at desc);
+-- RLS/policies aguardam confirmação do mapeamento de identidade Neon Auth.
+-- Nunca armazenar tokens ou chaves de API em texto puro nestas tabelas.
