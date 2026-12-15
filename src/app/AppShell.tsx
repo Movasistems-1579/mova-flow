@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
   executeWorkflow, type ApprovalDecision, type ConditionOperator, type WaitMode, type WaitUnit,
   type WorkflowExecutionResult,
@@ -9,8 +9,8 @@ import {
   editorIssues, makeStep, newId, parseKeyValues, stepLabels, toDefinition,
   type EditorStep, type StoredExecution, type StoredWorkflow, type WorkflowCategory,
 } from '../features/workflows/editorModel.ts'
-import { BridgePanel } from './BridgePanel.tsx'
-import { PhotoEditorPanel } from './PhotoEditorPanel.tsx'
+const BridgePanel = lazy(() => import('./BridgePanel.tsx').then((m) => ({ default: m.BridgePanel })))
+const PhotoEditorPanel = lazy(() => import('./PhotoEditorPanel.tsx').then((m) => ({ default: m.PhotoEditorPanel })))
 import type { BridgeEventRecord, BridgeRule } from '../features/bridge/bridgeModel.ts'
 import {
   loadBridgeConfig, loadBridgeEvents, loadBridgeQueue, loadBridgeRules, loadExecutions, loadWorkflows,
@@ -247,13 +247,17 @@ export function AppShell() {
             onRun={(t) => void runWorkflow(running, t)} />
         )}
         {section === 'bridge' && !editing && !running && (
+          <Suspense fallback={<p className="muted">Abrindo a Ponte MOVA…</p>}>
           <BridgePanel rules={bridgeRules} events={bridgeEvents}
             queue={bridgeQueue} config={bridgeConfig}
             onRulesChange={setBridgeRules} onEventsChange={setBridgeEvents}
             onQueueChange={setBridgeQueue} onConfigChange={setBridgeConfig}
             onNotice={setNotice} />
+          </Suspense>
         )}
-        {section === 'editor' && !editing && !running && <PhotoEditorPanel />}
+        {section === 'editor' && !editing && !running && (
+          <Suspense fallback={<p className="muted">Abrindo o editor de fotos…</p>}><PhotoEditorPanel /></Suspense>
+        )}
         {section === 'integrations' && !editing && !running && <Integrations />}
         {section === 'executions' && !editing && !running && (
           <ExecutionList executions={executions} selected={selectedExecution}
