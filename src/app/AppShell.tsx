@@ -113,10 +113,7 @@ export function AppShell() {
     <main className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <svg className="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-            <path d="M14 8 L40 24 L14 40 Z" fill="currentColor" />
-          </svg>
-          <span className="brand-text">MOVA<span>FLOW</span></span>
+          <img className="brand-logo" src="/mova-flow-logo.svg" alt="MOVA Flow" width="484" height="647" />
         </div>
         <p className="eyebrow">WORKSPACE</p>
         <nav aria-label="Navegação principal">
@@ -174,7 +171,7 @@ export function AppShell() {
               }
             }} />
         )}
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.10.0 · DADOS LOCAIS NESTE NAVEGADOR</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.10.1 · DADOS LOCAIS NESTE NAVEGADOR</footer>
       </section>
     </main>
   )

@@ -136,9 +136,7 @@ export function BridgePanel(props: {
               <span className="bridge-node">{BRIDGE_SYSTEM_LABELS[d.from]}</span>
               <span className="bridge-arrow" aria-hidden="true">—▶</span>
               <span className="bridge-node bridge-node-flow">
-                <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-                  <path d="M14 8 L40 24 L14 40 Z" fill="currentColor" />
-                </svg>
+                <img className="bridge-logo" src="/mova-flow-icon.svg" alt="" width="512" height="512" aria-hidden="true" />
                 MOVA Flow
               </span>
               <span className="bridge-arrow" aria-hidden="true">—▶</span>

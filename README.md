@@ -1,4 +1,6 @@
-# MOVA Flow | 0.10.0 — automação para qualquer negócio + Ponte MOVA (site funcional local)
+# MOVA Flow | 0.10.1 — automação para qualquer negócio + Ponte MOVA (site funcional local)
+
+![MOVA Flow](public/mova-flow-logo.svg)
 
 Automação de processos para **qualquer negócio** — vendas, atendimento, financeiro,
 operações, marketing e administrativo: **quando algo acontece, faça outra coisa**.
@@ -122,3 +124,12 @@ Nada disto foi feito nesta versão, de propósito:
 
 Não há credenciais no repositório. Os dados locais ficam no navegador de quem usa; limpar os dados
 do site apaga fluxos e histórico. Não aplique o SQL até concluir RLS e políticas de autorização.
+
+## Logo oficial
+
+A identidade do app usa a logo oficial do MOVA Flow enviada pelo João (preto e branco,
+“MOVA” geométrico com triângulo de play e “FLOW” espaçado), sem redesenho: apenas recorte
+das margens vazias e redimensionamento. Ela aparece na sidebar, no nó do Flow na Ponte MOVA
+e como favicon/ícone. Arquivos: `public/mova-flow-logo.svg` (logo completa) e
+`public/mova-flow-icon.svg` (versão quadrada para ícone) — SVG com a imagem oficial embutida,
+para o asset viajar junto com o código no repositório.

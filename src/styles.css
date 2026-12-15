@@ -82,10 +82,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .values-table th{color:#666;font-weight:700;width:38%}
 @media(max-width:900px){.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.two-col{grid-template-columns:1fr}}
 @media(max-width:620px){.form-grid{grid-template-columns:1fr}.form-grid .span-2{grid-column:span 1}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.step-head{flex-wrap:wrap}.row-card{align-items:flex-start;flex-direction:column}}
-.brand{display:flex;align-items:center;gap:12px}
-.brand-mark{width:34px;height:34px;color:#fff;flex:none}
-.brand-text{font-size:22px;font-weight:850;letter-spacing:-1.2px;line-height:1}
-.brand-text span{display:block;font-size:10px;letter-spacing:5px;font-weight:500;margin-top:4px;color:#aaa}
+.brand{display:flex;align-items:center}
+.brand-logo{width:118px;height:auto;display:block;background:#fff;border-radius:12px;padding:10px 12px}
 
 /* 0.10.0 — Ponte MOVA (Gestão ↔ Flow ↔ Connect, simulada) */
 .bridge-diagram{display:grid;gap:12px;margin-top:22px}
@@ -103,3 +101,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#f0f0ed;border-radius:5px;padding:1px 5px}
 .welcome code{background:#333;color:#fff}
 @media(max-width:620px){.bridge-lane{gap:8px}.bridge-node{font-size:12px;padding:8px 10px}}
+
+/* 0.10.1 — logo oficial do MOVA Flow */
+.bridge-logo{width:22px;height:22px;border-radius:5px;background:#fff;flex:none}
+@media(max-width:620px){.brand-logo{width:84px;padding:7px 9px;border-radius:9px}}
