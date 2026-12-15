@@ -10,6 +10,7 @@ import {
   type EditorStep, type StoredExecution, type StoredWorkflow, type WorkflowCategory,
 } from '../features/workflows/editorModel.ts'
 import { BridgePanel } from './BridgePanel.tsx'
+import { PhotoEditorPanel } from './PhotoEditorPanel.tsx'
 import type { BridgeEventRecord, BridgeRule } from '../features/bridge/bridgeModel.ts'
 import {
   loadBridgeConfig, loadBridgeEvents, loadBridgeQueue, loadBridgeRules, loadExecutions, loadWorkflows,
@@ -17,11 +18,12 @@ import {
 } from '../lib/localStore.ts'
 import type { BridgeConnectionConfig, BridgeOutboundAction } from '../features/bridge/bridgeTransport.ts'
 
-type Section = 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions'
+type Section = 'overview' | 'flows' | 'bridge' | 'editor' | 'integrations' | 'executions'
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'overview', label: 'Visão geral' },
   { id: 'flows', label: 'Fluxos' },
   { id: 'bridge', label: 'Ponte MOVA' },
+  { id: 'editor', label: 'Editor de fotos' },
   { id: 'integrations', label: 'Integrações' },
   { id: 'executions', label: 'Execuções' },
 ]
@@ -29,6 +31,7 @@ const MOBILE_NAV: { id: Section; label: string; icon: string }[] = [
   { id: 'overview', label: 'Início', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z' },
   { id: 'flows', label: 'Fluxos', icon: 'M6 3v6a3 3 0 0 0 3 3h9M18 21v-6a3 3 0 0 0-3-3H6M15 8l3 4-3 4M9 16l-3-4 3-4' },
   { id: 'bridge', label: 'Ponte', icon: 'M4 7h13M13 3l4 4-4 4M20 17H7M11 13l-4 4 4 4' },
+  { id: 'editor', label: 'Fotos', icon: 'M4 5h16v14H4zM4 15l5-5 3 3 3-3 5 5M9 9h.01' },
   { id: 'executions', label: 'Execuções', icon: 'M8 5v14l11-7z' },
   { id: 'integrations', label: 'Integrações', icon: 'M9 3v6M15 3v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v3' },
 ]
@@ -223,7 +226,7 @@ export function AppShell() {
           <Overview stats={stats} workflows={workflows} executions={executions}
             bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
             onCreate={createWorkflow} onOpenFlows={() => go('flows')} onOpenBridge={() => go('bridge')}
-            onOpenExecutions={() => go('executions')}
+            onOpenExecutions={() => go('executions')} onOpenEditor={() => go('editor')}
             onRun={(w) => { setSection('flows'); setRunningId(w.id) }}
             onOpenExecution={(e) => { setSection('executions'); setSelectedExecutionId(e.id) }} />
         )}
@@ -250,6 +253,7 @@ export function AppShell() {
             onQueueChange={setBridgeQueue} onConfigChange={setBridgeConfig}
             onNotice={setNotice} />
         )}
+        {section === 'editor' && !editing && !running && <PhotoEditorPanel />}
         {section === 'integrations' && !editing && !running && <Integrations />}
         {section === 'executions' && !editing && !running && (
           <ExecutionList executions={executions} selected={selectedExecution}
@@ -264,7 +268,7 @@ export function AppShell() {
             }} />
         )}
         </div>
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.14.0 · PONTE NO CLOUDFLARE</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.16.0 · PONTE NO CLOUDFLARE</footer>
       </section>
       <nav className="mobile-nav" aria-label="Navegação principal no celular">
         {MOBILE_NAV.map((item) => {
@@ -290,7 +294,7 @@ function Overview(props: {
   stats: { flows: number; active: number; executions: number; succeeded: number; failed: number; waitingApproval: number; waiting: number }
   workflows: StoredWorkflow[]; executions: StoredExecution[]
   bridgeRules: BridgeRule[]; bridgeEvents: BridgeEventRecord[]
-  onCreate: () => void; onOpenFlows: () => void; onOpenBridge: () => void; onOpenExecutions: () => void
+  onCreate: () => void; onOpenFlows: () => void; onOpenBridge: () => void; onOpenExecutions: () => void; onOpenEditor: () => void
   onRun: (w: StoredWorkflow) => void; onOpenExecution: (e: StoredExecution) => void
 }) {
   const { stats, workflows, executions, bridgeRules, bridgeEvents } = props
@@ -310,6 +314,7 @@ function Overview(props: {
         <button type="button" className="btn btn-light" onClick={props.onCreate}>Novo fluxo</button>
         <button type="button" className="btn btn-ghost-light" onClick={props.onOpenFlows}>Ver fluxos</button>
         <button type="button" className="btn btn-ghost-light" onClick={props.onOpenBridge}>Ponte Gestão ↔ Connect</button>
+        <button type="button" className="btn btn-ghost-light" onClick={props.onOpenEditor}>Editor de fotos MOVESCOLAR</button>
       </div>
     </section>
     <p className="muted bridge-overview">

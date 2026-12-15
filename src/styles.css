@@ -392,3 +392,40 @@ code{background:#ececea;color:var(--ink)}
 .checklist li{background:var(--bg,#f6f6f4);border:1px solid var(--line,#e8e8e4);border-radius:10px;padding:12px 14px;overflow-wrap:anywhere}
 .row-card .values-table{margin-top:8px}
 @media(max-width:680px){.checklist li{padding:12px}.row-card{align-items:stretch}}
+
+/* 0.16.0 — Editor de fotos MOVESCOLAR dentro do Flow.
+   Skills design_ui_ux/estilos_de_design_frontend: celular primeiro,
+   alvos de toque grandes, foco visível e layout da referência do João. */
+.photo-editor{display:grid;gap:18px}
+.photo-editor-intro{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}
+.photo-editor-intro h2{margin-bottom:8px}
+.photo-editor-intro .muted{max-width:680px;margin:0}
+.photo-editor-intro .actions{margin-top:0;flex:none}
+.photo-editor-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.photo-editor-grid{display:grid;grid-template-columns:minmax(320px,560px) minmax(300px,1fr);gap:18px;align-items:start}
+.photo-editor-preview-panel{position:sticky;top:24px}
+.photo-editor-canvas{display:block;width:100%;height:auto;background:#f4f1ea;border:1px solid var(--line);border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none}
+.photo-editor-canvas.is-draggable{cursor:grab}
+.photo-editor-canvas.is-draggable:active{cursor:grabbing}
+.photo-editor-controls{display:grid;gap:18px}
+.photo-editor-controls h2{margin:0}
+.photo-format-toggle{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.photo-format-toggle button{min-height:58px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);
+  border-radius:var(--radius-sm);font:inherit;font-weight:750;line-height:1.25;padding:10px}
+.photo-format-toggle button span{font-size:12px;font-weight:600;color:var(--muted)}
+.photo-format-toggle button.active{background:var(--ink);border-color:var(--ink);color:#fff}
+.photo-format-toggle button.active span{color:#d6d6d6}
+.photo-editor-controls input[type="range"]{width:100%;min-height:44px;accent-color:var(--ink)}
+.photo-editor-fields{grid-template-columns:1fr}
+.photo-editor-download{width:100%;min-height:52px}
+@media(max-width:900px){.photo-editor-grid{grid-template-columns:minmax(0,1fr)}.photo-editor-preview-panel{position:static}}
+@media(max-width:680px){
+  .mobile-nav{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .mobile-nav-item{font-size:10px;padding-left:1px;padding-right:1px}
+  .mobile-nav-item svg{width:21px;height:21px}
+  .photo-editor-intro{flex-direction:column}
+  .photo-editor-intro .actions{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .photo-editor-intro .actions .btn{min-height:52px}
+  .photo-editor-preview-panel,.photo-editor-controls{padding:16px 14px}
+  .photo-editor-fields .field input{font-size:16px}
+}

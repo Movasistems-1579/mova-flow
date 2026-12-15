@@ -1,4 +1,4 @@
-# MOVA Flow | 0.14.0 — automação para qualquer negócio + Ponte MOVA com backend no ar, aprovação e espera
+# MOVA Flow | 0.16.0 — automação para qualquer negócio + Ponte MOVA com backend no ar, aprovação e espera
 
 ![MOVA Flow](public/mova-flow-logo.svg)
 
@@ -14,15 +14,20 @@ comunicação): Gestão registra, Flow decide, Connect comunica — e no sentido
 escuta, Flow decide, Gestão age. Gestão e Connect são as primeiras integrações, não o limite
 do produto: o mesmo desenho serve para qualquer negócio.
 
-> **Estado atual, sem maquiagem:** os fluxos funcionam no navegador (dados no `localStorage`
-> deste aparelho) e a **Ponte MOVA tem backend real no ar** no Cloudflare
-> (`https://mova-flow-bridge.jotav031501.workers.dev`, Worker + D1, plano gratuito):
-> recebe webhooks assinados, valida envelope, deduplica, bloqueia sem consentimento,
-> roteia pelas regras, grava histórico e entrega ações ao destino configurado com
-> retry. **Gestão e Connect ainda não estão plugados** (código/API deles não acessíveis
-> neste ambiente): kits prontos em `docs/MOVA_BRIDGE_KIT_GESTAO.md` e
-> `docs/MOVA_BRIDGE_KIT_CONNECT.md`. Nenhuma mensagem real é enviada e nenhum dado de
-> produção é tocado. Site: https://mova-flow.pages.dev/
+> **Estado atual (15/12/2026), sem maquiagem:** os fluxos funcionam no navegador
+> (dados no `localStorage` deste aparelho) e a **Ponte MOVA tem backend real no ar**
+> no Cloudflare (`https://mova-flow-bridge.jotav031501.workers.dev`, Worker + D1,
+> plano gratuito, ponte 0.15.1): recebe webhooks assinados, valida envelope,
+> deduplica, bloqueia sem consentimento/base legal, roteia pelas regras, grava
+> histórico e entrega ações ao destino configurado com retry.
+> **Gestão e Connect de produção estão ligados:** o Connect recebe e registra
+> `aguardando_envio` (envio real desligado, nenhuma mensagem sai) e mostra os
+> avisos na tela "Avisos", só para o dono; o Gestão emite sozinho quando um
+> orçamento interno é aprovado (fila + despacho em até 1 minuto) — provado com
+> caso real em 15/12/2026. Falta validar o envio real do Connect (provedor,
+> consentimento/base legal, descadastramento) antes de qualquer mensagem sair.
+> Estado completo e regras em `PROMPT_PARA_OUTRAS_IAS.md`.
+> Site: https://mova-flow.pages.dev/
 
 ## O que já funciona no navegador
 
@@ -51,8 +56,9 @@ do produto: o mesmo desenho serve para qualquer negócio.
   retry/backoff, tela de preparação (URLs não secretas, ambiente, saúde da conexão, teste
   simulado e checklist do que falta). A tela Ponte MOVA mostra saúde/eventos/caixa de
   saída reais do backend, ativação com chave criada no navegador, testes reais marcados
-  e configuração de destinos/segredos (cifrados no servidor). Sem Gestão/Connect
-  plugados, nada é enviado ao Connect nem criado no Gestão.
+  e configuração de destinos/segredos (cifrados no servidor). Gestão e Connect
+  de produção estão plugados (orçamento aprovado emite sozinho; Connect registra
+  `aguardando_envio` e mostra na tela Avisos só para o dono); envio real desligado.
   Contrato em `docs/MOVA_BRIDGE_CONTRACT.md` e passo a passo para ligar de verdade em
   `docs/MOVA_BRIDGE_GO_LIVE.md`.
 - **Aprovação humana** — etapa que pausa o fluxo em “aguardando aprovação”, mostrando título,
@@ -70,6 +76,7 @@ do produto: o mesmo desenho serve para qualquer negócio.
 - **Templates com aprovação/espera** — “Proposta sem resposta → espera 2 dias → aprovação →
   follow-up” e “Pagamento confirmado → aprovação → confirmação ao cliente” já vêm prontos
   para testar pausa, decisão e retomada.
+- **Editor de fotos MOVESCOLAR** — aba "Editor de fotos" (no celular, "Fotos") com layout pronto da referência do João: fundo creme, topo MOVESCOLAR / MÓVEIS SOB MEDIDA, foto grande, logo oficial laranja no canto inferior direito, título e cidade editáveis. Escolher/trocar foto, arrastar para enquadrar, zoom, formato vertical 1080×1350 ou quadrado 1080×1080 e baixar PNG. Tudo no navegador; a foto não é enviada nem publicada.
 - **Templates iniciais genéricos** (só na primeira abertura, editáveis e excluíveis, agrupados
   por área): [Vendas] novo lead → qualificação e follow-up; [Vendas] proposta sem resposta →
   lembrete; [Financeiro] pagamento confirmado → confirmação e próxima tarefa; [Operações]

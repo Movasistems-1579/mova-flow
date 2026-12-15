@@ -4,7 +4,7 @@
    Navegação: rede primeiro, cache só como reserva offline (ninguém fica
    preso em versão velha). Estáticos do próprio site: cache com revalidação.
    Só GET, só mesma origem. Dados do usuário ficam no localStorage, fora do cache. */
-const CACHE = 'mova-flow-v0.14.0'
+const CACHE = 'mova-flow-v0.16.0'
 const SCOPE = self.registration.scope
 const PRECACHE = ['', 'index.html', 'manifest.webmanifest', 'mova-flow-logo.svg', 'mova-flow-icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']
   .map((path) => new URL(path, SCOPE).toString())

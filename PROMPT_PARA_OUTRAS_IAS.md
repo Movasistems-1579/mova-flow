@@ -1,212 +1,282 @@
-# Prompt para outra IA continuar o MOVA Flow
+# Prompt para outras IAs — Ecossistema MOVA (estado em 15/12/2026)
 
-> Cole tudo abaixo da linha na outra IA, junto com o ZIP/código do projeto.
-> Este arquivo também viaja no repositório e no ZIP do projeto.
+Cole este texto inteiro para outra IA (ChatGPT, Claude, Gemini, Lovable etc.)
+antes de pedir qualquer trabalho no MOVA. Ele explica o que existe, o que já
+funciona de verdade, o que ainda NÃO funciona e as regras que não podem ser
+quebradas. Atualizado em 15/12/2026, depois do primeiro aviso real atravessar
+a ponte e aparecer na tela do dono.
 
 ---
 
-Você vai continuar o desenvolvimento do **MOVA Flow**. Leia este prompt inteiro antes de
-mexer em qualquer coisa, depois leia o `README.md`, `docs/MOVA_BRIDGE_CONTRACT.md` e
-`docs/MOVA_BRIDGE_GO_LIVE.md` do projeto. Trabalhe em português brasileiro, de forma
-direta, entregando pronto e com números reais do que foi testado. Não prometa o que não
-existe e nunca finja integração que não foi feita.
+## Quem é o dono e como trabalhar com ele
 
-## O que é o MOVA Flow
+- O dono é o **João**, da **MOVESCOLAR | Móveis Sob Medida** (móveis planejados
+  em Aracaju/SE). Ele também usa o sistema na **JCS Móveis**.
+- Fale **português brasileiro, de forma fácil e direta**. Frases curtas.
+  Evite jargão; quando usar termo técnico, explique em uma linha.
+- Ele trabalha muito pelo celular: **junte tudo e entregue de uma vez**.
+  Não peça aprovação uma por uma. Avise nos marcos importantes e **na hora**
+  se houver qualquer falha — nunca finja que algo funcionou.
+- Antes de ação destrutiva, irreversível ou em produção: confirme com ele.
+  Depois, reporte o resultado exato, com números reais.
+- **Nunca peça senha, chave ou token no chat.** Credencial só pela tela/cofre
+  seguro da ferramenta. Nunca coloque segredo em código, ZIP, log ou documento.
+- **Nada pago sem aprovação prévia dele.** Hoje tudo roda em plano gratuito.
+- Ele mandou 10 pacotes de "skills" que viraram 22 skills instaladas
+  (design/UI-UX, GSAP, carrossel de Instagram, WhatsApp Business, YouTube SEO,
+  NFS-e, e-mail frio, deploy etc.), auditadas antes de instalar. Use as de
+  design ao mexer em tela, como foi feito no Flow e no Connect.
 
-Automação de processos para **qualquer negócio** — vendas, atendimento, financeiro,
-operações, marketing e administrativo: **quando algo acontece, faça outra coisa**.
-Comércio, serviços, clínicas, escritórios, oficinas, marcenarias, e-commerce ou uma
-empresa de uma pessoa só.
+## O que é o MOVA
 
-Dentro do ecossistema MOVA, o Flow é também a **ponte entre o MOVA Gestão e o
-MOVA Connect**: Gestão registra, Flow decide, Connect comunica — e no sentido inverso,
-Connect escuta, Flow decide, Gestão age. Gestão e Connect são as primeiras integrações,
-não o limite do produto: o mesmo desenho serve para CRM, formulário, pagamento, agenda
-ou webhook genérico de qualquer negócio.
+Três produtos independentes, um ecossistema só:
 
-## Ecossistema MOVA
+1. **MOVA Gestão** — gestão para marcenarias de móveis planejados, **em
+   produção** para MOVESCOLAR e JCS Móveis: orçamentos (link de aprovação do
+   cliente, assinatura na tela, plano de corte), financeiro, projetos/obras,
+   estoque e fornecedores, RH/folha, agenda, documentos e relatórios.
+   React + TypeScript, Supabase (Postgres, Auth, Edge Functions, RLS),
+   Cloudflare Pages, PWA. Site: https://mova-gestao.pages.dev/
+   Repositório privado: `Jotav031501-design/Mova-gestao-`.
+2. **MOVA Connect** — contatos, relacionamento e comunicação: cadastro e
+   importação de contatos (CSV/VCF), duplicados, aniversários/datas, campanhas
+   e histórico de envios. Site estático em Cloudflare Worker falando com
+   Supabase. Site: https://mova-connect.jotav031501.workers.dev/
+   Repositório privado: `Jotav031501-design/Mova-Connect-`.
+3. **MOVA Flow** — automação **genérica, para qualquer negócio** (não só
+   marcenaria): "quando algo acontece, faça outra coisa". Dentro do
+   ecossistema, é a **ponte entre Gestão e Connect**: Gestão registra o fato →
+   Flow decide a regra → Connect comunica; e no sentido inverso, Connect
+   escuta → Flow decide → Gestão age. Gestão e Connect são as primeiras
+   integrações, não o limite do produto.
+   Site: https://mova-flow.pages.dev/
+   Repositório público: `Movasistems-1579/mova-flow`.
 
-- **MOVA Gestão** — gestão empresarial para marcenarias (orçamentos que o cliente aprova
-  no celular, plano de corte/material por obra, estoque, financeiro, agenda, RH), em
-  produção para MOVESCOLAR e JCS Móveis. Stack documentada: React + TypeScript,
-  Supabase/PostgreSQL, Cloudflare Pages, PWA, permissões por perfil. Dentro dele,
-  orçamento aprovado já gera parcelas, agenda, projeto e materiais — **o Flow não
-  duplica isso**, só comunica entre sistemas.
-- **MOVA Connect** — contatos, relacionamento e comunicação automatizada por e-mail
-  (importação CSV/VCF, duplicados, aniversários, mensagens com IA, histórico de envios).
-  Arquitetura definida com Supabase/Edge Functions/pg_cron/Resend/OpenAI, mas
-  **automação/envio ainda NÃO validados em produção**. LGPD, consentimento e
-  descadastramento são obrigatórios antes de qualquer envio real.
-- **MOVA Flow** — este projeto: orquestração genérica + ponte entre os dois.
-- **MOVA ID** — identidade compartilhada **proposta**, ainda não existe: login único,
-  permissões por produto e isolamento de dados por empresa são desenho, não realidade.
+Regra de arquitetura: produtos independentes, sem compartilhar banco nem regra
+de negócio indiscriminadamente. Gestão é dono do operacional/financeiro;
+Connect é dono de contatos/comunicação; Flow orquestra. Um **MOVA ID**
+(login único) é ideia futura, ainda não existe.
 
-## Estado real atual (versão 0.14.0) — seja honesto sobre isto
+## A logo — regra firme
 
-Fluxos funcionam no navegador (dados no `localStorage` do aparelho) e a **Ponte MOVA
-tem backend real no ar**: Cloudflare Worker `mova-flow-bridge` + D1 + cron de 1 min em
-`https://mova-flow-bridge.jotav031501.workers.dev` (site em
-`https://mova-flow.pages.dev/`). O backend recebe webhooks assinados
-(`POST /webhooks/gestao|connect|generic`), valida envelope v1, deduplica por id,
-bloqueia comunicação sem consentimento, roteia pelas regras, grava eventos/caixa de
-saída no D1 e entrega em `{destino}/bridge/actions` com retry quando a URL de destino
-está configurada; sem destino, a ação fica `aguardando_destino`. A tela Ponte MOVA
-ativa a ponte com chave criada no navegador do dono (só o hash vai ao servidor),
-mostra saúde/eventos/caixa reais e configura destinos/segredos cifrados.
-**Gestão e Connect ainda NÃO estão plugados**: código/API deles não estavam acessíveis
-(Gestão em produção MOVESCOLAR/JCS intocado; Connect é Worker sem código acessível e
-automação não validada). Kits prontos: `docs/MOVA_BRIDGE_KIT_GESTAO.md` e
-`docs/MOVA_BRIDGE_KIT_CONNECT.md`. Não diga que Gestão/Connect estão integrados até
-emitirem/receberem de verdade com evidência.
+A marca é a **logo exata que o João enviou**: preto e branco, minimalista,
+M e O à esquerda, um triângulo sólido apontando para a **esquerda** com um
+ponto acima à direita, V embaixo à direita, e FLOW espaçado embaixo no Flow.
+**Nunca rotacione, espelhe, distorça, redesenhe ou recrie em SVG/CSS.**
+Só pode cortar margem branca vazia e redimensionar proporcionalmente.
+Os arquivos da marca estão em `public/` no repositório do Flow (SVG com a
+imagem oficial embutida e PNGs de ícone gerados dela).
 
-O que já funciona localmente:
+## Estado real em 15/12/2026 — o que JÁ funciona
 
-- **Visão geral** com contadores reais dos dados locais e painel “Aguardando você”.
-- **Fluxos**: criar, editar, duplicar, excluir, ativar/pausar, filtrar por área do
-  negócio, editor de etapas com validação em linguagem simples.
-- **Etapas do motor**: gatilho manual, definir valores, condição (se/senão),
-  **aprovação humana** e **espera**, finalizar.
-  - Aprovação pausa o fluxo em “aguardando aprovação”, mostra título, mensagem e
-    variáveis do momento, com botões Aprovar/Recusar na caixa de aprovações. Aprovar
-    continua do ponto onde parou; recusar segue o ramo de recusa. Decisão registrada
-    localmente como usuário do navegador (quem/quando/tempo aguardando) — nunca invente
-    identidade real.
-  - Espera aguarda duração (minutos/horas/dias), dias úteis ou até um horário. O estado
-    “aguardando até …” é persistido, sobrevive a recarregar e retoma ao vencer, ao
-    reabrir o app. Na demonstração local dá para avançar agora, com registro. **Não há
-    agendamento em servidor** — não prometa isso.
-- **Execuções**: histórico local (até 200) com detalhe por etapa, estado pausado
-  persistido e fotografia da definição para retomar mesmo se o fluxo for editado.
-- **Ponte MOVA com backend no ar** (`worker/src/index.js`, testes em `worker/test/`):
-  catálogo de eventos/ações dos dois sentidos + genérico, regras no servidor,
-  envelope validado, idempotência, HMAC anti-replay, bloqueio LGPD sem consentimento,
-  caixa de saída com retry/backoff e cron, entrega real ao destino configurado
-  (service binding para o Worker do Connect), modo de teste com chave de acesso e
-  simulação local separada na tela.
-- **Templates genéricos** editáveis, incluindo “Proposta sem resposta → espera 2 dias →
-  aprovação → follow-up” e “Pagamento confirmado → aprovação → confirmação ao cliente”.
-- **Mobile/PWA**: barra inferior no celular, telas mobile-first, manifest e service
-  worker; instalável na tela de início depois de publicado em HTTPS.
-- **Design**: preto e branco minimalista da logo, tokens consistentes, acessibilidade
-  (toque 44px+, foco visível, contraste, `prefers-reduced-motion`), movimento em CSS.
-- **Logo**: exatamente a marca oficial do MOVA enviada pelo dono do projeto — preto e
-  branco, M e O à esquerda, triângulo sólido apontando **para a esquerda** com o ponto
-  acima à direita, V embaixo à direita, “FLOW” espaçado embaixo como nome do produto.
-  **Nunca gire, espelhe, distorça ou redesenhe a marca.** Só recorte de margem vazia e
-  redimensionamento proporcional. Arquivos: `public/mova-flow-logo.svg` e
-  `public/mova-flow-icon.svg` (contêineres SVG com a imagem oficial embutida).
+### MOVA Flow (site 0.16.0, ponte 0.15.1)
 
-## Stack e estrutura do código
+- Site no ar em https://mova-flow.pages.dev/ (Cloudflare Pages, publicação
+  manual por Direct Upload — **push no GitHub não publica sozinho**).
+  Também existe cópia no GitHub Pages:
+  https://movasistems-1579.github.io/mova-flow/
+- Fluxos no navegador: criar/editar/duplicar/excluir, modelos por área do
+  negócio, execução pelo motor local, histórico salvo no aparelho.
+- Etapa de **aprovação humana** (pausa o fluxo, aprovar continua, recusar
+  segue o ramo de recusa) e etapa de **espera** (minutos/horas/dias, dias
+  úteis ou até um horário; retoma ao reabrir — sem prometer agendamento
+  de servidor).
+- Tela mobile-first com barra inferior, PWA instalável, ícone da tela
+  inicial do iPhone com a logo oficial.
+- **Ponte MOVA com backend real** no Cloudflare (Worker + D1 + cron de
+  1 minuto, plano gratuito): https://mova-flow-bridge.jotav031501.workers.dev
+  (saúde em `/health`). Recebe webhooks assinados (HMAC-SHA256, janela
+  anti-replay), valida o envelope, **duplicado não executa duas vezes**,
+  bloqueia comunicação sem consentimento/base legal, roteia pelas regras,
+  grava eventos e fila de saída, entrega ao destino com retry/backoff.
+  A chave de ativação da ponte foi criada no navegador do João e fica só lá;
+  segredos de destino ficam cifrados no servidor.
 
-React 19 + TypeScript + Vite 6, sem biblioteca de UI nem roteador (navegação por estado).
-Testes com Vitest (`src/**/*.test.ts`) e runner nativo do Node (`tests/*.test.mjs`).
+### A ponte em ambiente de teste (dev)
 
-- `src/app/AppShell.tsx` — telas: Visão geral, Fluxos, editor, executar, Execuções
-  (caixa de aprovações/esperas), Integrações, navegação mobile.
-- `src/app/BridgePanel.tsx` — aba Ponte MOVA: diagrama, simulação de eventos, caixa de
-  eventos, preparação para ligar, fila de saída e regras de roteamento.
-- `src/features/workflows/` — motor (`executeWorkflow.ts`, com pausa/retomada de
-  aprovação e espera), validador, modelo do editor e templates.
-- `src/features/bridge/bridgeModel.ts` — domínio da ponte: fontes/destinos, catálogo,
-  regras, roteamento. `bridgeTransport.ts` — transporte: envelope, idempotência, HMAC,
-  fila/retry, adaptadores, saúde/checklist.
-- `src/lib/localStore.ts` — persistência em `localStorage` (fluxos, execuções, regras,
-  eventos, fila e configuração não secreta da ponte).
-- `worker/` — backend da ponte (Worker + D1): `src/index.js`, `schema.sql`,
-  `wrangler.toml` (sem segredos), `README.md`, testes.
-- `docs/` — contrato da ponte, passo a passo (`MOVA_BRIDGE_GO_LIVE.md`), kits de
-  ligação Gestão/Connect e documentos de arquitetura/decisões. `database/migrations/` é referência: **SQL não
-  aplicado**, não aplique sem RLS/autorização revisadas.
+- Lados de teste separados (Workers + bancos próprios) cruzaram nos **dois
+  sentidos** com dados marcados de teste: orçamento aprovado → Connect dev
+  registrou "aguardando envio"; novo lead/resposta → Gestão dev registrou
+  rascunho de orçamento/tarefa. Duplicado ignorado, sem consentimento
+  bloqueado, sem assinatura recusado (401). Produção intocada nessa etapa.
+- Simulação do caso "Dra. Cleia" rodou só em dev e nada foi enviado a ela.
 
-## Como rodar, testar e buildar
+### MOVA Connect de produção — ligado, sem enviar
 
-Requisitos: Node.js 20.19+ e npm.
+- Receptor da ponte publicado no Connect real: recebe ação assinada, confere
+  assinatura e o portão de LGPD (consentimento/base legal e descadastrado),
+  e registra em banco próprio (D1) como **`aguardando_envio`**.
+  **Envio real DESLIGADO** (`sendingEnabled: false`): nenhum e-mail ou
+  WhatsApp sai. Contatos intocados. Saúde: `/bridge/health` no site do Connect.
+- **Tela "Avisos"** publicada em 15/12/2026 com repaginada leve usando as
+  skills de design do João (design_ui_ux, estilos_de_design_frontend,
+  extrair_design_system, animacoes_gsap leve sem carregar a biblioteca):
+  menu Avisos (barra de baixo no celular), cartão "Avisos para você" no
+  início, lista do que chegou do Gestão — nome, empresa, título, orçamento,
+  valor e horário quando vêm no evento; teste aparece marcado como teste;
+  contato e endereço **não** aparecem.
+- **Os avisos aparecem só para o João.** Não basta estar logado: o servidor
+  confere sessão, papel admin e a conta do dono antes de entregar a lista.
+  Sem login é negado; outro admin também é negado (testado). A conta real
+  dele foi ligada aos avisos por uma liberação única já concluída por ele —
+  nas próximas vezes é só entrar normalmente, sem código.
+
+### MOVA Gestão de produção — ligado, com backup antes
+
+- Supabase de produção conectado pelo caminho seguro (projeto da MOVESCOLAR).
+  Antes de mexer: **backup lógico feito** (depois refeito antes do ponto do
+  orçamento aprovado). Migration aplicada **só com as tabelas da ponte**
+  (ações recebidas + fila de saída/outbox), RLS ligada e sem acesso público.
+  Nenhuma tabela existente foi alterada.
+- Edge Function `mova-bridge` publicada: emissor assinado e receptor de
+  ações, segredos só nos cofres do servidor. Destino real do Gestão
+  configurado na ponte. Teste marcado atravessou Gestão produção → ponte →
+  Connect produção como `aguardando_envio`; duplicado ignorado; sem
+  assinatura recusado; app conferido igual antes/depois; caminho de volta
+  (rollback) pronto.
+- O arquivo de ambiente do repositório do Gestão só contém variáveis
+  públicas. O serviço Realtime do Supabase já aparecia não saudável antes
+  dessas mudanças — não foi causado pela ponte.
+
+### Ponto "orçamento aprovado" — emite sozinho
+
+- Quando um orçamento **interno** entra em aprovado no Gestão (link do
+  cliente, aprovação parcial, aprovação interna ou já criado aprovado), o
+  evento `orcamento.aprovado` nasce na fila **na mesma transação** e é
+  despachado assinado para a ponte em **até 1 minuto** (cron), com retry.
+- Editar/salvar de novo um orçamento já aprovado **não emite outra vez**.
+  Sair de aprovado e aprovar de novo gera evento novo.
+- **Enviar documento sozinho não dispara nada.** O gatilho é a aprovação.
+- A automação interna do Gestão ao aprovar (financeiro, agenda, projeto,
+  materiais) continua como estava — a ponte **não duplica** isso.
+- O evento leva cliente, código do orçamento, empresa, título, valor,
+  aprovação parcial, canal, forma de pagamento e prazo. Não leva contato
+  nem endereço. Base legal registrada como execução de contrato, finalidade
+  de confirmação do orçamento aprovado, sem fingir consentimento.
+
+### A prova real — caso Italo (15/12/2026)
+
+- João aprovou um orçamento real do **Italo, da JCS**, às **14h43**.
+- O aviso entrou sozinho na fila, saiu para a ponte e chegou ao Connect às
+  **14h44** como **aguardando envio**. Aparece na tela Avisos só para o João.
+- **Nenhuma mensagem saiu para o Italo** nem para cliente nenhum.
+
+### Caso Dra. Cleia
+
+- Orçamento fechado em **14/12/2026**, antes do ponto ser ligado: **não
+  emite retroativamente** e enviar o documento agora também não dispara.
+  Nada foi enviado a ela. Valor, projeto e prazo não foram informados —
+  não invente. Para ela entrar no fluxo: registrar/aprovar o orçamento no
+  Gestão com dados reais, ou reemissão marcada aprovada pelo João depois de
+  confirmar contato e base de comunicação.
+
+## O que ainda NÃO funciona / falta fazer
+
+1. **Envio real do Connect desligado.** Falta validar: provedor de envio
+   (o backend de envio, citado como Brevo, não está no repositório do
+   Connect e nunca foi validado), chaves no cofre do servidor, limites,
+   falhas e reprocessamento, contato certo para cada aviso,
+   consentimento/base legal auditável por finalidade e descadastramento.
+   Testar primeiro com o e-mail do próprio João, nunca direto com cliente.
+   Só ligar o envio com aprovação expressa dele.
+2. **Outros pontos de emissão do Gestão**, um por um via fila: orçamento
+   sem resposta, agendamento criado, pagamento confirmado, estoque mínimo,
+   prazo vencendo. E pontos do Connect: novo lead, cliente respondeu,
+   aniversário, resposta de campanha, e-mail falhou. Hoje só o orçamento
+   aprovado emite sozinho.
+3. **MOVA ID** (login único) e permissões por produto: decisão futura.
+4. **Publicação do Flow é manual** (Direct Upload no Cloudflare); push no
+   GitHub não republica. Automatizar exige autorizar o app do Cloudflare na
+   conta do repositório.
+5. Código local do Flow neste ZIP: site **0.16.0** e ponte **0.15.1**, que é
+   o que está no ar. O repositório público pode estar um passo atrás em
+   arquivos de texto da ponte; binários de ícone (PNG) vivem no Cloudflare e
+   neste ZIP, não no repositório. Gestão e Connect têm repositórios próprios
+   privados — este ZIP é só do Flow, não contém código nem dados deles,
+   nem backup de banco.
+6. Fora do MOVA: Metricool e Upload-Post avisaram em 15/12/2026 que o
+   Instagram @movescolarmoveis foi desconectado dos dois e post agendado
+   falhou. João escolheu **deixar para depois** — não cobre reconexão sem
+   ele pedir.
+
+## Ideias já levantadas para melhorar o Connect (ainda não feitas)
+
+- Botão "aprovar e enviar" dentro do próprio aviso, com prévia da mensagem.
+- Fila de aprovação, busca por cliente e filtro por empresa nos avisos.
+- Notificação no celular quando chegar orçamento aprovado.
+- Modelos prontos: confirmação de orçamento, prazo, pagamento, pós-entrega,
+  avaliação/indicação, reativar cliente antigo, orçamento sem resposta.
+- Histórico por cliente juntando Gestão + Connect; tela única do ecossistema.
+- Consentimento e descadastro visíveis e auditáveis; limpeza de duplicados.
+- WhatsApp só com autorização do cliente (opt-in) e provedor oficial —
+  nada de automação não oficial por QR code nem lista comprada.
+- IA gerando rascunho de mensagem, sempre com aprovação humana antes de sair.
+
+## Como rodar, testar e publicar o Flow
+
+Pré-requisito: Node 20.19+.
 
 ```bash
 npm install
-npm run dev          # desenvolvimento
-npm run typecheck    # TypeScript
-npm test             # Vitest
-npm run test:engine  # testes do motor/fila (Node)
+npm run dev          # site local
+npm run typecheck    # conferência de tipos
+npm test             # testes do site (Vitest)
+npm run test:engine  # testes do motor de fluxos
+npm run test:worker  # testes da ponte (Worker)
 npm run build        # gera dist/
-npm run preview      # serve o build localmente
 ```
 
-Não é preciso `.env` para a versão local. Nunca use credenciais de produção para testar.
+- Publicar o site: subir o conteúdo de `dist/` no Cloudflare Pages
+  (projeto `mova-flow`) por Direct Upload, com aprovação do João.
+- Publicar a ponte: Worker em `worker/` (wrangler), preservando banco D1,
+  cron de 1 minuto, ativação do dono e segredos do servidor. Nunca apague
+  o banco nem troque segredo sem plano de volta.
+- Documentos do projeto: `docs/MOVA_BRIDGE_CONTRACT.md` (contrato de
+  eventos), `docs/MOVA_BRIDGE_GO_LIVE.md`, `docs/MOVA_BRIDGE_KIT_GESTAO.md`,
+  `docs/MOVA_BRIDGE_KIT_CONNECT.md` e o `README.md`. Atenção: trechos
+  antigos desses documentos podem dizer "não plugado" — vale este prompt,
+  que é o estado de 15/12/2026.
 
-## Repositório e publicação
+## Regras firmes — não quebre
 
-- Repositório: `Movasistems-1579/mova-flow` no GitHub, branch `main`.
-- Publicação do site estático: GitHub Pages via GitHub Actions
-  (`.github/workflows/deploy-pages.yml`): push na `main` instala, testa, builda e publica
-  o `dist/` em `https://movasistems-1579.github.io/mova-flow/`. A base do Vite é
-  relativa (`./`) para funcionar nesse subcaminho e localmente. Se o Pages não estiver
-  ativado: Settings → Pages → Source: GitHub Actions.
-- Publicar o site **não** conecta backend nem produção de Gestão/Connect. Webhook, fila
-  no servidor e agendamento de espera exigem backend futuro.
+- **Produção se preserva.** Sem migration, mudança destrutiva, publicação ou
+  alteração em produção sem autorização correspondente do João. Backup
+  verificado antes, caminho de volta pronto, app conferido igual depois.
+- **Nenhuma mensagem real** para cliente sem envio validado (provedor,
+  limites, falhas), consentimento/base legal e descadastramento — e sem
+  aprovação dele. Até lá, tudo fica `aguardando_envio`.
+- **LGPD:** contato só com base legal/consentimento, finalidade clara,
+  descadastro fácil, registro de envio e de falha. Nada de lista comprada.
+- **Segredo nunca** em chat, código, repositório, ZIP, log ou tela. Só
+  cofre do servidor. Variável pública de frontend nunca carrega segredo.
+- **Logo exata**, sem redesenhar/rotacionar/espelhar (ver seção da logo).
+- **Sem custo pago** sem aprovação prévia. Infraestrutura econômica primeiro.
+- **Não confunda tela pronta com integração testada.** Só diga que funciona
+  o que foi provado com teste ou uso real, com a evidência junto.
+- **Dados de cliente são do João:** avisos só para ele, mínimo necessário
+  na tela, nada de contato/endereço exposto sem necessidade.
+- Entregue **tudo junto**, em português fácil, avisando marcos e falhas.
 
-## Contratos da ponte (resumo — detalhes nos docs)
+## Links úteis
 
-Eventos Gestão → Flow: `orcamento.aprovado`, `orcamento.sem_resposta`,
-`agendamento.criado`, `pagamento.confirmado`, `estoque.minimo`, `prazo.vencendo`.
-Eventos Connect → Flow: `contato.novo_lead`, `contato.respondeu`, `aniversario.hoje`,
-`campanha.resposta`, `email.falhou`. Genérico: `webhook.recebido`.
+- MOVA Flow: https://mova-flow.pages.dev/
+- Ponte (saúde): https://mova-flow-bridge.jotav031501.workers.dev/health
+- MOVA Connect: https://mova-connect.jotav031501.workers.dev/
+- MOVA Gestão: https://mova-gestao.pages.dev/
+- Repositórios: `Movasistems-1579/mova-flow` (público),
+  `Jotav031501-design/Mova-gestao-` e `Jotav031501-design/Mova-Connect-`
+  (privados).
 
-Ações para o Connect: `connect.enviar_mensagem`, `connect.agendar_followup`,
-`connect.registrar_comunicacao`. Ações para o Gestão: `gestao.criar_tarefa`,
-`gestao.criar_orcamento_rascunho`, `gestao.registrar_evento_agenda`,
-`gestao.atualizar_status`. Genérica: `generic.registrar_evento`.
+---
 
-Envelope v1: `{ version: 1, id, type, source, workspaceId, occurredAt, data, simulated }`.
-Assinatura: headers `x-mova-timestamp` e `x-mova-signature: sha256=<hex>` de
-HMAC-SHA256 sobre `${timestamp}.${corpoBruto}`, janela de 300s. Ação de saída:
-`{ id, type, workspaceId, causedByEventId, ruleId, data, simulated }`, POST
-`{baseUrl}/bridge/actions` no adaptador HTTP preparado.
+Resumo em uma frase: **Gestão aprova → Flow decide → Connect guarda
+aguardando envio só para o João ver** — a ponte está construída, provada
+com caso real e segura; falta validar o envio para a mensagem sair de
+verdade, com aprovação dele.
 
-## O que falta para ligar de verdade
 
-1. Gestão expor, em ambiente **dev separado da produção**: webhooks/API de eventos
-   assinados e API de ações com permissões por empresa/perfil.
-2. Connect validar automação/envio em produção e expor eventos/ações, com LGPD,
-   consentimento, descadastramento e registros auditáveis **antes** de envio real.
-3. Backend do Flow: receber webhooks, caixa de eventos/fila/histórico por workspace no
-   servidor, MOVA ID/login, permissões e isolamento de dados.
-4. Banco decidido, hospedagem do backend e domínio, com teto de custo aprovado.
-5. Segredos de integração criados no cofre/ambiente do servidor (nomes em
-   `docs/MOVA_BRIDGE_GO_LIVE.md`), nunca no chat, repositório ou tela do app.
-6. Testes de aceitação ponta a ponta em dev (duplicado, assinatura inválida, destino
-   fora do ar com retry, isolamento por empresa, descadastro parando envio) e só então
-   produção, um sentido de cada vez, envio real por último.
+## Atualização 15/12/2026 — Editor de fotos no Flow
 
-## Diretrizes firmes — não negocie estas
-
-- **Custo baixo primeiro; nada pago sem aprovação explícita do João.**
-- **Preservar produção**: nunca altere, conecte ou teste contra Gestão/Connect em
-  produção sem autorização clara e ambiente dev separado. Backup/restauração antes.
-- **Não fingir integração**: simulado se chama simulado, preparado se chama preparado.
-  Só chame de “real/conectado” o que foi provado ponta a ponta.
-- **Segredos fora do chat e do repositório**: senha, token e chave vão em cofre/variável
-  de ambiente do servidor. Nunca peça segredo em conversa. Nunca coloque segredo com
-  prefixo `VITE_` (isso vai para o navegador).
-- **Confirmar antes de ação irreversível** (apagar em massa, publicar, enviar mensagem
-  para terceiros, gastar dinheiro) e reportar o resultado exato depois.
-- **LGPD**: comunicação ao cliente só com base legal/consentimento, finalidade clara e
-  descadastramento funcionando. Transportar o mínimo de dados pessoais.
-- **Logo exata**, como descrito acima. Identidade preto e branco; não use o laranja do
-  MOVA Gestão no Flow.
-- Testar antes de publicar; não confundir tela pronta com integração testada.
-- Não execute código arbitrário do usuário nem chame serviço externo sem desenho,
-  aprovação e teste em dev.
-
-## Como trabalhar com o João
-
-- Português, mensagens diretas e curtas; ele nomeia o trabalho, confirma quando
-  perguntado e espera o resultado pronto e reportado com números reais.
-- Quando ele repetir um pedido, entregue resposta nova e atual dizendo o que mudou.
-- Não empilhe dicas não pedidas nem repita perguntas que ele deixou sem resposta.
-  Alerta proativo só quando for fato concreto e acionável sobre o dinheiro/negócio dele.
-- Se ele começar a brincadeira informal (“meu parceiro”), responda no mesmo tom, breve,
-  sem forçar isso nas respostas de trabalho.
-- Entregue o máximo verificável localmente; se travar em decisão, credencial, custo ou
-  acesso a produção, entregue tudo o que dá e liste exatamente o bloqueio e o clique/
-  decisão que falta — sem inventar que fez o que não fez.
+- Site **0.16.0** com aba **Editor de fotos** dentro do MOVA Flow (celular: **Fotos**), não site separado.
+- Layout MOVESCOLAR da referência do João, logo oficial laranja exata no canto inferior direito da foto, textos editáveis, arrastar/zoom, PNG 1080×1350 ou 1080×1080.
+- Tudo no navegador; foto não é enviada nem publicada pelo editor.
