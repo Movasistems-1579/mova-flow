@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import '@fontsource/montserrat/latin-300.css'
+import '@fontsource/montserrat/latin-ext-300.css'
+import '@fontsource/montserrat/latin-400.css'
+import '@fontsource/montserrat/latin-ext-400.css'
+import '@fontsource/montserrat/latin-500.css'
+import '@fontsource/montserrat/latin-ext-500.css'
 import { MOVESCOLAR_LOGO_DATA_URL } from '../features/photoEditor/movescolarLogo.ts'
 import {
   clamp, coverRect, photoFileName, photoLayout, type PhotoFormat,
@@ -9,7 +15,7 @@ const INK = '#242424'
 const MUTED = '#7a766e'
 const LINE = '#c9c4b8'
 const ORANGE = '#f26a1b'
-const FONT = 'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
+const FONT = 'Montserrat, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
 
 interface EditorState {
   format: PhotoFormat
@@ -57,7 +63,7 @@ function drawEditor(
   ctx.font = `500 35px ${FONT}`
   drawSpacedText(ctx, state.brand.toUpperCase(), layout.margin, layout.headerBrandY, 1.5)
   ctx.fillStyle = MUTED
-  ctx.font = `500 20px ${FONT}`
+  ctx.font = `400 20px ${FONT}`
   drawSpacedText(ctx, state.brandSub.toUpperCase(), layout.margin, layout.headerSubY, 2.4)
   ctx.strokeStyle = LINE
   ctx.lineWidth = 1.5
@@ -85,10 +91,10 @@ function drawEditor(
     ctx.fillStyle = gradient
     ctx.fillRect(frame.x, frame.y, frame.width, frame.height)
     ctx.fillStyle = '#4c463c'
-    ctx.font = `700 34px ${FONT}`
+    ctx.font = `500 34px ${FONT}`
     ctx.textAlign = 'center'
     ctx.fillText('Escolha uma foto do projeto', layout.width / 2, frame.y + frame.height / 2 - 12)
-    ctx.font = `500 24px ${FONT}`
+    ctx.font = `400 24px ${FONT}`
     ctx.fillStyle = '#655d4f'
     ctx.fillText('Ela fica só neste aparelho', layout.width / 2, frame.y + frame.height / 2 + 30)
     ctx.textAlign = 'left'
@@ -116,11 +122,11 @@ function drawEditor(
   ctx.font = `500 28px ${FONT}`
   drawSpacedText(ctx, state.title.toUpperCase(), layout.margin + 28, layout.footerTitleY, 1.2)
   ctx.fillStyle = MUTED
-  ctx.font = `500 19px ${FONT}`
+  ctx.font = `300 19px ${FONT}`
   drawSpacedText(ctx, state.subtitle.toUpperCase(), layout.margin + 28, layout.footerSubY, 2.2)
 }
 
-export function PhotoEditorPanel() {
+export function PhotoEditorPanel(props: { initialFormat?: PhotoFormat } = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const photoUrlRef = useRef<string | null>(null)
@@ -129,8 +135,9 @@ export function PhotoEditorPanel() {
   const [photoName, setPhotoName] = useState('')
   const [logo, setLogo] = useState<HTMLImageElement | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [fontsReady, setFontsReady] = useState(false)
   const [state, setState] = useState<EditorState>({
-    format: 'vertical',
+    format: props.initialFormat ?? 'vertical',
     brand: 'MOVESCOLAR',
     brandSub: 'Móveis sob medida',
     title: 'Quarto de casal',
@@ -147,8 +154,23 @@ export function PhotoEditorPanel() {
   }, [])
 
   useEffect(() => {
+    let cancelled = false
+    Promise.all([
+      document.fonts.load('300 19px Montserrat'),
+      document.fonts.load('400 20px Montserrat'),
+      document.fonts.load('500 35px Montserrat'),
+    ]).then(() => {
+      if (!cancelled) setFontsReady(true)
+    }).catch(() => {
+      // Fallback seguro: a prévia continua com a fonte do aparelho se a Montserrat falhar.
+      if (!cancelled) setFontsReady(true)
+    })
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
     if (canvasRef.current) drawEditor(canvasRef.current, state, photo, logo)
-  }, [state, photo, logo])
+  }, [state, photo, logo, fontsReady])
 
   useEffect(() => () => {
     if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current)
@@ -212,13 +234,23 @@ export function PhotoEditorPanel() {
     })
   }
 
-  function download() {
+  async function download() {
     const canvas = canvasRef.current
     if (!canvas) return
     if (!photo) {
       setNotice('Escolha uma foto primeiro. Depois toque em Baixar PNG.')
       fileRef.current?.click()
       return
+    }
+    try {
+      await Promise.all([
+        document.fonts.load('300 19px Montserrat'),
+        document.fonts.load('400 20px Montserrat'),
+        document.fonts.load('500 35px Montserrat'),
+      ])
+      drawEditor(canvas, state, photo, logo)
+    } catch {
+      // Se a fonte não carregar, baixa com o fallback em vez de travar o editor.
     }
     canvas.toBlob((blob) => {
       if (!blob) {

@@ -69,7 +69,7 @@ imagem oficial embutida e PNGs de ícone gerados dela).
 
 ## Estado real em 15/12/2026 — o que JÁ funciona
 
-### MOVA Flow (site 0.16.0, ponte 0.15.1)
+### MOVA Flow (site 0.17.0, ponte 0.15.1)
 
 - Site no ar em https://mova-flow.pages.dev/ (Cloudflare Pages, publicação
   manual por Direct Upload — **push no GitHub não publica sozinho**).
@@ -188,7 +188,7 @@ imagem oficial embutida e PNGs de ícone gerados dela).
 4. **Publicação do Flow é manual** (Direct Upload no Cloudflare); push no
    GitHub não republica. Automatizar exige autorizar o app do Cloudflare na
    conta do repositório.
-5. Código local do Flow neste ZIP: site **0.16.0** e ponte **0.15.1**, que é
+5. Código local do Flow neste ZIP: site **0.17.0** e ponte **0.15.1**, que é
    o que está no ar. O repositório público pode estar um passo atrás em
    arquivos de texto da ponte; binários de ícone (PNG) vivem no Cloudflare e
    neste ZIP, não no repositório. Gestão e Connect têm repositórios próprios
@@ -277,6 +277,6 @@ verdade, com aprovação dele.
 
 ## Atualização 15/12/2026 — Editor de fotos no Flow
 
-- Site **0.16.0** com aba **Editor de fotos** dentro do MOVA Flow (celular: **Fotos**), não site separado.
+- Site **0.17.0** como app de edição que abre em Fotos/editor, menu Fotos, Modelos, Automação e Mais; Automação agrupa Ponte MOVA, fluxos, execuções e integrações sem trocar backend/dados locais. Tipografia Montserrat somente na aba Fotos: títulos 500, subtítulos/textos 400, informações secundárias 300, prévia e PNG; a regra tipográfica não muda cores/funções nem o restante do Flow.
 - Layout MOVESCOLAR da referência do João, logo oficial laranja exata no canto inferior direito da foto, textos editáveis, arrastar/zoom, PNG 1080×1350 ou 1080×1080.
 - Tudo no navegador; foto não é enviada nem publicada pelo editor.

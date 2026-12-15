@@ -18,23 +18,29 @@ import {
 } from '../lib/localStore.ts'
 import type { BridgeConnectionConfig, BridgeOutboundAction } from '../features/bridge/bridgeTransport.ts'
 
-type Section = 'overview' | 'flows' | 'bridge' | 'editor' | 'integrations' | 'executions'
-const SECTIONS: { id: Section; label: string }[] = [
-  { id: 'overview', label: 'Visão geral' },
-  { id: 'flows', label: 'Fluxos' },
-  { id: 'bridge', label: 'Ponte MOVA' },
-  { id: 'editor', label: 'Editor de fotos' },
-  { id: 'integrations', label: 'Integrações' },
-  { id: 'executions', label: 'Execuções' },
+type Section = 'editor' | 'models' | 'automation' | 'more' | 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions'
+type PrimarySection = 'editor' | 'models' | 'automation' | 'more'
+const SECTIONS: { id: PrimarySection; label: string }[] = [
+  { id: 'editor', label: 'Fotos' },
+  { id: 'models', label: 'Modelos' },
+  { id: 'automation', label: 'Automação' },
+  { id: 'more', label: 'Mais' },
 ]
-const MOBILE_NAV: { id: Section; label: string; icon: string }[] = [
-  { id: 'overview', label: 'Início', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z' },
-  { id: 'flows', label: 'Fluxos', icon: 'M6 3v6a3 3 0 0 0 3 3h9M18 21v-6a3 3 0 0 0-3-3H6M15 8l3 4-3 4M9 16l-3-4 3-4' },
-  { id: 'bridge', label: 'Ponte', icon: 'M4 7h13M13 3l4 4-4 4M20 17H7M11 13l-4 4 4 4' },
+const SECTION_TITLES: Record<Section, string> = {
+  editor: 'Fotos', models: 'Modelos', automation: 'Automação', more: 'Mais',
+  overview: 'Automação', flows: 'Fluxos', bridge: 'Ponte MOVA',
+  integrations: 'Integrações', executions: 'Execuções',
+}
+const MOBILE_NAV: { id: PrimarySection; label: string; icon: string }[] = [
   { id: 'editor', label: 'Fotos', icon: 'M4 5h16v14H4zM4 15l5-5 3 3 3-3 5 5M9 9h.01' },
-  { id: 'executions', label: 'Execuções', icon: 'M8 5v14l11-7z' },
-  { id: 'integrations', label: 'Integrações', icon: 'M9 3v6M15 3v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v3' },
+  { id: 'models', label: 'Modelos', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
+  { id: 'automation', label: 'Automação', icon: 'M6 3v6a3 3 0 0 0 3 3h9M18 21v-6a3 3 0 0 0-3-3H6M15 8l3 4-3 4M9 16l-3-4 3-4' },
+  { id: 'more', label: 'Mais', icon: 'M5 12h.01M12 12h.01M19 12h.01' },
 ]
+function primarySection(section: Section): PrimarySection {
+  if (section === 'editor' || section === 'models' || section === 'more') return section
+  return 'automation'
+}
 const STATUS_LABELS: Record<StoredWorkflow['status'], string> = {
   draft: 'Rascunho', active: 'Ativo', paused: 'Pausado', archived: 'Arquivado',
 }
@@ -55,7 +61,8 @@ function ValuesTable({ values }: { values: Record<string, unknown> }) {
 }
 
 export function AppShell() {
-  const [section, setSection] = useState<Section>('overview')
+  const [section, setSection] = useState<Section>('editor')
+  const [editorFormat, setEditorFormat] = useState<'vertical' | 'square'>('vertical')
   const [workflows, setWorkflows] = useState<StoredWorkflow[]>(() => loadWorkflows())
   const [executions, setExecutions] = useState<StoredExecution[]>(() => loadExecutions())
   const [bridgeRules, setBridgeRules] = useState<BridgeRule[]>(() => loadBridgeRules())
@@ -196,32 +203,56 @@ export function AppShell() {
     return () => window.clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [executions.length])
-  const title = SECTIONS.find((s) => s.id === section)?.label ?? 'Visão geral'
+  const title = SECTION_TITLES[section]
   return (
     <main className="shell">
       <aside className="sidebar">
         <div className="brand">
           <img className="brand-logo" src={`${import.meta.env.BASE_URL}mova-flow-logo.svg`} alt="MOVA Flow" width="484" height="647" />
         </div>
-        <p className="eyebrow">WORKSPACE</p>
+        <p className="eyebrow">EDIÇÃO E AUTOMAÇÃO</p>
         <nav aria-label="Navegação principal">
           {SECTIONS.map((s) => (
-            <button key={s.id} type="button" className={`nav-item ${section === s.id ? 'active' : ''}`}
-              aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
+            <button key={s.id} type="button" className={`nav-item ${primarySection(section) === s.id ? 'active' : ''}`}
+              aria-current={primarySection(section) === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
               <span className="nav-dot" aria-hidden="true" />{s.label}
             </button>
           ))}
         </nav>
-        <div className="sidebar-foot">Fluxos neste navegador.<br />Ponte com backend no Cloudflare.</div>
+        <div className="sidebar-foot">Editor de fotos MOVESCOLAR.<br />Automação e Ponte MOVA no mesmo app.</div>
       </aside>
       <section className="content">
         <header className="topbar">
-          <div><span className="eyebrow">MOVA BUSINESS / PRODUTOS</span>
+          <div><span className="eyebrow">MOVA FLOW</span>
             <h1>{editing ? 'Editar fluxo' : running ? 'Executar fluxo' : title}</h1></div>
           <span className="env-pill">LOCAL · SEM BACKEND</span>
         </header>
         {notice && <p className="notice" role="status">{notice}</p>}
         <div className="view" key={editing ? `edit-${editing.id}` : running ? `run-${running.id}` : section}>
+        {['flows', 'bridge', 'executions', 'integrations'].includes(section) && !editing && !running && (
+          <div className="toolbar automation-back">
+            <button type="button" className="btn" onClick={() => go('automation')}>← Automação</button>
+          </div>
+        )}
+        {section === 'models' && !editing && !running && (
+          <Models onOpenEditor={(format) => { setEditorFormat(format); go('editor') }} />
+        )}
+        {section === 'automation' && !editing && !running && (<>
+          <AutomationHub stats={stats} bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
+            onOpenBridge={() => go('bridge')} onOpenFlows={() => go('flows')}
+            onOpenExecutions={() => go('executions')} onOpenIntegrations={() => go('integrations')}
+            onCreate={createWorkflow} />
+          <Overview stats={stats} workflows={workflows} executions={executions}
+            bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
+            onCreate={createWorkflow} onOpenFlows={() => go('flows')} onOpenBridge={() => go('bridge')}
+            onOpenExecutions={() => go('executions')} onOpenEditor={() => go('editor')}
+            onRun={(w) => { setSection('flows'); setRunningId(w.id) }}
+            onOpenExecution={(e) => { setSection('executions'); setSelectedExecutionId(e.id) }} />
+        </>)}
+        {section === 'more' && !editing && !running && (
+          <More onOpenEditor={() => go('editor')} onOpenModels={() => go('models')}
+            onOpenAutomation={() => go('automation')} onOpenBridge={() => go('bridge')} />
+        )}
         {section === 'overview' && !editing && !running && (
           <Overview stats={stats} workflows={workflows} executions={executions}
             bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
@@ -256,7 +287,7 @@ export function AppShell() {
           </Suspense>
         )}
         {section === 'editor' && !editing && !running && (
-          <Suspense fallback={<p className="muted">Abrindo o editor de fotos…</p>}><PhotoEditorPanel /></Suspense>
+          <Suspense fallback={<p className="muted">Abrindo o editor de fotos…</p>}><PhotoEditorPanel key={editorFormat} initialFormat={editorFormat} /></Suspense>
         )}
         {section === 'integrations' && !editing && !running && <Integrations />}
         {section === 'executions' && !editing && !running && (
@@ -272,14 +303,14 @@ export function AppShell() {
             }} />
         )}
         </div>
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.16.0 · PONTE NO CLOUDFLARE</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.17.0 · PONTE NO CLOUDFLARE</footer>
       </section>
       <nav className="mobile-nav" aria-label="Navegação principal no celular">
         {MOBILE_NAV.map((item) => {
-          const active = section === item.id || ((editing || running) && item.id === 'flows')
+          const active = primarySection(section) === item.id || ((editing || running) && item.id === 'automation')
           return (
             <button key={item.id} type="button" className={`mobile-nav-item ${active ? 'active' : ''}`}
-              aria-current={active ? 'page' : undefined} aria-label={SECTIONS.find((x) => x.id === item.id)?.label}
+              aria-current={active ? 'page' : undefined} aria-label={item.label}
               onClick={() => go(item.id)}>
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d={item.icon} fill="none" stroke="currentColor" strokeWidth="1.8"
@@ -293,6 +324,92 @@ export function AppShell() {
     </main>
   )
 }
+
+function Models(props: { onOpenEditor: (format: 'vertical' | 'square') => void }) {
+  const models = [
+    { format: 'vertical' as const, name: 'MOVESCOLAR vertical', size: '1080 × 1350', detail: 'Layout principal para feed: topo, foto grande, logo laranja e título do projeto.' },
+    { format: 'square' as const, name: 'MOVESCOLAR quadrado', size: '1080 × 1080', detail: 'Mesmo layout em formato quadrado, para posts e recortes mais compactos.' },
+  ]
+  return (<>
+    <section className="welcome models-welcome">
+      <p className="eyebrow">MODELOS DE EDIÇÃO</p>
+      <h2>Escolha o formato e edite a foto.</h2>
+      <p>Modelos prontos da MOVESCOLAR, com logo, título e cidade editáveis na aba Fotos.</p>
+    </section>
+    <div className="model-grid">
+      {models.map((model) => (
+        <article className="flow-card model-card" key={model.format}>
+          <div className={`model-preview ${model.format}`} aria-hidden="true">
+            <span>MOVESCOLAR</span><i /><b>M</b><strong>QUARTO DE CASAL</strong>
+          </div>
+          <h2>{model.name}</h2>
+          <p className="muted">{model.detail}</p>
+          <p className="muted small">{model.size} · PNG pronto para postar</p>
+          <button type="button" className="btn btn-dark" onClick={() => props.onOpenEditor(model.format)}>
+            Usar este modelo
+          </button>
+        </article>
+      ))}
+    </div>
+  </>)
+}
+
+function AutomationHub(props: {
+  stats: { flows: number; active: number; executions: number; waitingApproval: number; waiting: number }
+  bridgeRules: BridgeRule[]; bridgeEvents: BridgeEventRecord[]
+  onOpenBridge: () => void; onOpenFlows: () => void; onOpenExecutions: () => void
+  onOpenIntegrations: () => void; onCreate: () => void
+}) {
+  const cards = [
+    { name: 'Ponte MOVA', detail: `${props.bridgeRules.filter((r) => r.enabled).length} regra(s) ativa(s) · Gestão ↔ Connect`, action: props.onOpenBridge, label: 'Abrir ponte' },
+    { name: 'Fluxos', detail: `${props.stats.flows} fluxo(s) · ${props.stats.active} ativo(s) neste navegador`, action: props.onOpenFlows, label: 'Ver fluxos' },
+    { name: 'Execuções', detail: `${props.stats.executions} execução(ões) · ${props.stats.waitingApproval + props.stats.waiting} aguardando você`, action: props.onOpenExecutions, label: 'Ver execuções' },
+    { name: 'Integrações', detail: 'O que está ligado, o que falta plugar e os limites reais.', action: props.onOpenIntegrations, label: 'Ver integrações' },
+  ]
+  return (
+    <section className="automation-hub" aria-labelledby="automacao-titulo">
+      <div className="section-heading no-margin">
+        <div><p className="eyebrow">AUTOMAÇÃO</p><h2 id="automacao-titulo">Ponte, fluxos e execuções em um só lugar.</h2></div>
+        <button type="button" className="btn btn-dark" onClick={props.onCreate}>Novo fluxo</button>
+      </div>
+      <div className="flow-grid automation-grid">
+        {cards.map((card) => (
+          <article className="flow-card" key={card.name}>
+            <h2>{card.name}</h2><p className="muted">{card.detail}</p>
+            <button type="button" className="btn" onClick={card.action}>{card.label}</button>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function More(props: {
+  onOpenEditor: () => void; onOpenModels: () => void; onOpenAutomation: () => void; onOpenBridge: () => void
+}) {
+  return (<>
+    <section className="welcome">
+      <p className="eyebrow">MAIS</p>
+      <h2>MOVA Flow</h2>
+      <p>App de edição de fotos MOVESCOLAR com uma aba de Automação para a Ponte MOVA, fluxos, execuções e integrações.</p>
+      <div className="actions">
+        <button type="button" className="btn btn-light" onClick={props.onOpenEditor}>Editar foto</button>
+        <button type="button" className="btn btn-ghost-light" onClick={props.onOpenModels}>Modelos</button>
+        <button type="button" className="btn btn-ghost-light" onClick={props.onOpenAutomation}>Automação</button>
+      </div>
+    </section>
+    <div className="flow-grid more-grid">
+      <article className="flow-card"><h2>Onde ficam os dados</h2>
+        <p className="muted">Fotos editadas ficam só neste aparelho. Fluxos, execuções, regras locais e a chave da ponte ficam neste navegador; a ponte usa backend no Cloudflare.</p></article>
+      <article className="flow-card"><h2>Ponte MOVA</h2>
+        <p className="muted">Gestão e Connect se falam pela ponte, com aprovação e registro. Mensagem real só sai depois das validações e da sua aprovação.</p>
+        <button type="button" className="btn" onClick={props.onOpenBridge}>Abrir Ponte MOVA</button></article>
+      <article className="flow-card"><h2>Versão</h2>
+        <p className="muted">MOVA Flow 0.17.0 · Fotos como tela principal · Montserrat na aba Fotos.</p></article>
+    </div>
+  </>)
+}
+
 
 function Overview(props: {
   stats: { flows: number; active: number; executions: number; succeeded: number; failed: number; waitingApproval: number; waiting: number }
