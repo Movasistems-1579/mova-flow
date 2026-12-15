@@ -1,4 +1,4 @@
-# MOVA Flow | 0.13.0 — automação para qualquer negócio + Ponte MOVA preparada, aprovação e espera
+# MOVA Flow | 0.13.1 — automação para qualquer negócio + Ponte MOVA preparada, aprovação e espera
 
 ![MOVA Flow](public/mova-flow-logo.svg)
 
@@ -221,3 +221,8 @@ sidebar, no nó do Flow na Ponte MOVA e como favicon/ícone. Arquivos:
 para ícone) — contêineres SVG com a imagem oficial embutida, para o asset viajar junto com
 o código no repositório. As setas `→` do diagrama da Ponte indicam a direção do evento e
 não fazem parte da marca.
+
+
+## Ícone na Tela de Início (0.13.1)
+
+O ícone de instalação usa PNG da logo oficial exata do MOVA (`apple-touch-icon.png` 180×180 para iOS, `icon-192.png` e `icon-512.png` no manifest, `icon-maskable-512.png` para máscara), porque o iOS não aceita SVG como apple-touch-icon. Só recorte de margem vazia e redimensionamento proporcional com fundo branco, sem girar, espelhar ou redesenhar a marca.
