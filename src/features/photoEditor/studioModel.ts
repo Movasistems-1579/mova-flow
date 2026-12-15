@@ -84,7 +84,7 @@ export interface StudioLayer {
   rotation: number; opacity: number; visible: boolean; locked: boolean
   slot?: 'main' | 'second'
   text?: string; fontSize?: number; fontWeight?: 300 | 400 | 500; color?: string
-  letterSpacing?: number; align?: 'left' | 'center' | 'right'
+  letterSpacing?: number; fontStretch?: number; align?: 'left' | 'center' | 'right'
   shadow?: number; outline?: number; outlineColor?: string
   shape?: 'rect' | 'circle' | 'bar' | 'line'; glyph?: string
   zoom?: number; offsetX?: number; offsetY?: number; flipX?: boolean; flipY?: boolean
@@ -98,17 +98,52 @@ export function layerId(prefix = 'camada') {
 }
 
 export interface StudioProject {
-  version: 1; templateId: string; format: StudioFormat
+  version: 1; typographyVersion?: 2; typographyPreset?: TypographyPresetId
+  templateId: string; format: StudioFormat
   background: string; accent: string
   adjustments: Adjustments; filter: FilterId; filterIntensity: number
   layers: StudioLayer[]; selectedId: string | null
   exportType: 'png' | 'jpg'; exportQuality: number
 }
 
+/** Escala tipográfica MOVESCOLAR calibrada pela referência do criado-mudo (1080 × 1350):
+ * marca 159 px, subtítulo 148 px, título e cidade estreitos, com tracking fechado.
+ * Montserrat é mais larga que a fonte da referência; tamanhos menores + condensação
+ * horizontal leve reproduzem a proporção sem trocar a família definida pelo João. */
+export const MOVESCOLAR_TYPOGRAPHY = {
+  brand: { fontSize: 24, fontWeight: 500, letterSpacing: 0, fontStretch: 0.88, x: 0.063, y: 0.035 },
+  brandSub: { fontSize: 16, fontWeight: 400, letterSpacing: 0, fontStretch: 0.86, x: 0.063, y: 0.06 },
+  title: { fontSize: 18, fontWeight: 500, letterSpacing: 0, fontStretch: 0.86, x: 0.085, y: 0.936 },
+  subtitle: { fontSize: 16, fontWeight: 300, letterSpacing: 0, fontStretch: 0.84, x: 0.085, y: 0.952 },
+} as const
+
+export type TypographyPresetId = 'movescolar-classico' | 'movescolar-amplo'
+interface TypographyToken { fontSize: number; fontWeight: 300 | 400 | 500; letterSpacing: number; fontStretch: number; x: number; y: number }
+export interface TypographyPreset {
+  id: TypographyPresetId; name: string; detail: string
+  brand: TypographyToken; brandSub: TypographyToken; title: TypographyToken; subtitle: TypographyToken
+  headerLineY: number; footerLineY: number | null; barY: number; barHeight: number
+}
+/** Presets selecionáveis de tipografia/layout do topo e rodapé MOVESCOLAR. */
+export const TYPOGRAPHY_PRESETS: TypographyPreset[] = [
+  { id: 'movescolar-classico', name: 'MOVESCOLAR clássico',
+    detail: 'Proporção do criado-mudo: letra menor, estreita e espaçamento fechado.',
+    brand: { ...MOVESCOLAR_TYPOGRAPHY.brand }, brandSub: { ...MOVESCOLAR_TYPOGRAPHY.brandSub },
+    title: { ...MOVESCOLAR_TYPOGRAPHY.title }, subtitle: { ...MOVESCOLAR_TYPOGRAPHY.subtitle },
+    headerLineY: 0.09, footerLineY: 0.912, barY: 0.936, barHeight: 0.031 },
+  { id: 'movescolar-amplo', name: 'MOVESCOLAR amplo',
+    detail: 'Opção anterior: letra maior, larga e espaçamento aberto.',
+    brand: { fontSize: 35, fontWeight: 500, letterSpacing: 1.5, fontStretch: 1, x: 0.063, y: 0.045 },
+    brandSub: { fontSize: 20, fontWeight: 300, letterSpacing: 2.4, fontStretch: 1, x: 0.063, y: 0.082 },
+    title: { fontSize: 28, fontWeight: 500, letterSpacing: 1.2, fontStretch: 1, x: 0.09, y: 0.938 },
+    subtitle: { fontSize: 19, fontWeight: 300, letterSpacing: 2.2, fontStretch: 1, x: 0.09, y: 0.968 },
+    headerLineY: 0.113, footerLineY: null, barY: 0.932, barHeight: 0.046 },
+]
+
 function textLayer(id: string, name: string, text: string, x: number, y: number, size: number,
-  weight: 300 | 400 | 500, color: string, spacing = 1, width = 0.84): StudioLayer {
+  weight: 300 | 400 | 500, color: string, spacing = 1, width = 0.84, stretch = 1): StudioLayer {
   return { id, kind: 'text', name, text, x, y, width, height: 0.07, rotation: 0, opacity: 1,
-    visible: true, locked: false, fontSize: size, fontWeight: weight, color, letterSpacing: spacing,
+    visible: true, locked: false, fontSize: size, fontWeight: weight, color, letterSpacing: spacing, fontStretch: stretch,
     align: 'left', shadow: 0, outline: 0, outlineColor: '#242424' }
 }
 function photoLayer(id = 'foto-principal', slot: 'main' | 'second' = 'main',
@@ -123,16 +158,23 @@ function logoLayer(x = 0.862, y = 0.705, size = 0.076): StudioLayer {
     width: size, height: size, rotation: 0, opacity: 1, visible: true, locked: false }
 }
 function baseLayers(): StudioLayer[] {
+  const type = MOVESCOLAR_TYPOGRAPHY
   return [
     photoLayer(),
-    textLayer('marca', 'Nome no topo', 'MOVESCOLAR', 0.063, 0.045, 35, 500, '#242424', 1.5),
-    textLayer('marca-sub', 'Texto abaixo do nome', 'MÓVEIS SOB MEDIDA', 0.063, 0.082, 20, 300, '#7a766e', 2.4),
-    { id: 'linha-topo', kind: 'shape', name: 'Linha do topo', shape: 'line', x: 0.063, y: 0.113,
+    textLayer('marca', 'Nome no topo', 'MOVESCOLAR', type.brand.x, type.brand.y,
+      type.brand.fontSize, type.brand.fontWeight, '#242424', type.brand.letterSpacing, 0.84, type.brand.fontStretch),
+    textLayer('marca-sub', 'Texto abaixo do nome', 'MÓVEIS SOB MEDIDA', type.brandSub.x, type.brandSub.y,
+      type.brandSub.fontSize, type.brandSub.fontWeight, '#7a766e', type.brandSub.letterSpacing, 0.84, type.brandSub.fontStretch),
+    { id: 'linha-topo', kind: 'shape', name: 'Linha do topo', shape: 'line', x: 0.063, y: 0.09,
       width: 0.874, height: 0.002, rotation: 0, opacity: 1, visible: true, locked: false, color: '#c9c4b8' },
-    { id: 'barra-titulo', kind: 'shape', name: 'Barra laranja', shape: 'bar', x: 0.063, y: 0.932,
-      width: 0.008, height: 0.046, rotation: 0, opacity: 1, visible: true, locked: false, color: '#f26a1b' },
-    textLayer('titulo', 'Título do projeto', 'QUARTO DE CASAL', 0.09, 0.938, 28, 500, '#242424', 1.2),
-    textLayer('subtitulo', 'Cidade e estado', 'ARACAJU • SERGIPE', 0.09, 0.968, 19, 300, '#7a766e', 2.2),
+    { id: 'linha-rodape', kind: 'shape', name: 'Linha do rodapé', shape: 'line', x: 0.063, y: 0.912,
+      width: 0.874, height: 0.002, rotation: 0, opacity: 1, visible: true, locked: false, color: '#c9c4b8' },
+    { id: 'barra-titulo', kind: 'shape', name: 'Barra laranja', shape: 'bar', x: 0.063, y: 0.936,
+      width: 0.008, height: 0.031, rotation: 0, opacity: 1, visible: true, locked: false, color: '#f26a1b' },
+    textLayer('titulo', 'Título do projeto', 'QUARTO DE CASAL', type.title.x, type.title.y,
+      type.title.fontSize, type.title.fontWeight, '#242424', type.title.letterSpacing, 0.84, type.title.fontStretch),
+    textLayer('subtitulo', 'Cidade e estado', 'ARACAJU • SERGIPE', type.subtitle.x, type.subtitle.y,
+      type.subtitle.fontSize, type.subtitle.fontWeight, '#7a766e', type.subtitle.letterSpacing, 0.84, type.subtitle.fontStretch),
     logoLayer(),
   ]
 }
@@ -157,8 +199,8 @@ export const STUDIO_TEMPLATES: StudioTemplate[] = [
     build: () => [...baseLayers().filter((l) => l.kind !== 'photo'),
       photoLayer('foto-antes', 'main', 0.037, 0.17, 0.455, 0.62),
       photoLayer('foto-depois', 'second', 0.508, 0.17, 0.455, 0.62),
-      textLayer('rotulo-antes', 'Rótulo antes', 'ANTES', 0.06, 0.795, 24, 500, '#242424', 2, 0.4),
-      textLayer('rotulo-depois', 'Rótulo depois', 'DEPOIS', 0.53, 0.795, 24, 500, '#f26a1b', 2, 0.4)] },
+      textLayer('rotulo-antes', 'Rótulo antes', 'ANTES', 0.06, 0.8, 18, 500, '#242424', 0, 0.4, 0.88),
+      textLayer('rotulo-depois', 'Rótulo depois', 'DEPOIS', 0.53, 0.8, 18, 500, '#f26a1b', 0, 0.4, 0.88)] },
   { id: 'projetos', name: 'Apresentação de projetos', detail: 'Projeto com título e cidade.', format: 'vertical', background: '#ffffff', accent: '#242424',
     build: variant((l) => setText(l, 'titulo', 'PROJETO ENTREGUE')) },
   { id: 'produtos', name: 'Divulgação de produtos', detail: 'Produto em destaque quadrado.', format: 'square', background: '#f4f1ea', accent: '#f26a1b',
@@ -167,10 +209,10 @@ export const STUDIO_TEMPLATES: StudioTemplate[] = [
     build: variant((l) => [...setText(setText(l, 'titulo', 'CONDIÇÃO ESPECIAL', '#ffffff'), 'marca', 'MOVESCOLAR', '#ffffff'),
       { id: 'selo-promo', kind: 'shape', name: 'Selo da promoção', shape: 'circle', x: 0.76, y: 0.16, width: 0.18, height: 0.14,
         rotation: 0, opacity: 1, visible: true, locked: false, color: '#f26a1b' },
-      { ...textLayer('texto-promo', 'Texto da promoção', 'PEÇA SEU ORÇAMENTO', 0.775, 0.215, 20, 500, '#ffffff', 1, 0.16), align: 'center' }]) },
+      { ...textLayer('texto-promo', 'Texto da promoção', 'PEÇA SEU ORÇAMENTO', 0.775, 0.215, 16, 500, '#ffffff', 0, 0.16, 0.9), align: 'center' }]) },
   { id: 'depoimentos', name: 'Depoimentos de clientes', detail: 'Foto menor e fala do cliente.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b',
     build: variant((l) => [...setText(l, 'titulo', '“FICOU EXATAMENTE COMO SONHAMOS.”'),
-      textLayer('cliente', 'Nome do cliente', 'CLIENTE MOVESCOLAR', 0.09, 0.905, 19, 300, '#7a766e', 2)]) },
+      textLayer('cliente', 'Nome do cliente', 'CLIENTE MOVESCOLAR', 0.085, 0.885, 14, 300, '#7a766e', 0, 0.84, 0.88)]) },
   { id: 'institucional', name: 'Apresentação institucional', detail: 'Marca e posicionamento.', format: 'landscape', background: '#f4f1ea', accent: '#f26a1b',
     build: variant((l) => setText(l, 'titulo', 'MÓVEIS SOB MEDIDA EM ARACAJU')) },
   { id: 'instagram', name: 'Publicações para Instagram', detail: 'Feed vertical pronto.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b',
@@ -179,8 +221,9 @@ export const STUDIO_TEMPLATES: StudioTemplate[] = [
     build: variant((l) => {
       const photo = l.find((x) => x.kind === 'photo'); if (photo) { photo.y = 0.14; photo.height = 0.68 }
       const title = l.find((x) => x.id === 'titulo'); if (title) title.y = 0.855
-      const sub = l.find((x) => x.id === 'subtitulo'); if (sub) sub.y = 0.89
-      const bar = l.find((x) => x.id === 'barra-titulo'); if (bar) bar.y = 0.848
+      const sub = l.find((x) => x.id === 'subtitulo'); if (sub) sub.y = 0.875
+      const bar = l.find((x) => x.id === 'barra-titulo'); if (bar) bar.y = 0.855
+      const footerLine = l.find((x) => x.id === 'linha-rodape'); if (footerLine) footerLine.y = 0.83
       const logo = l.find((x) => x.kind === 'logo'); if (logo) logo.y = 0.745
       return setText(l, 'titulo', 'VEJA ESSE PROJETO')
     }) },
@@ -189,11 +232,11 @@ export const STUDIO_TEMPLATES: StudioTemplate[] = [
 export function projectFromTemplate(templateId: string): StudioProject {
   const template = STUDIO_TEMPLATES.find((t) => t.id === templateId) ?? STUDIO_TEMPLATES[0]
   const layers = template.build()
-  return { version: 1, templateId: template.id, format: template.format,
-    background: template.background, accent: template.accent,
+  return applyTypographyPreset({ version: 1, typographyVersion: 2, templateId: template.id,
+    format: template.format, background: template.background, accent: template.accent,
     adjustments: { ...DEFAULT_ADJUSTMENTS }, filter: 'natural', filterIntensity: 100,
     layers, selectedId: layers.find((l) => l.kind === 'photo')?.id ?? null,
-    exportType: 'png', exportQuality: 92 }
+    exportType: 'png', exportQuality: 92 }, 'movescolar-classico')
 }
 
 export function moveLayer(layers: StudioLayer[], id: string, delta: -1 | 1): StudioLayer[] {
@@ -256,6 +299,53 @@ export function parseSavedProject(raw: string | null): { project: StudioProject;
   try {
     const parsed = JSON.parse(raw) as { project?: StudioProject; photos?: Record<string, string | null> }
     if (!parsed.project || parsed.project.version !== 1 || !Array.isArray(parsed.project.layers)) return null
-    return { project: parsed.project, photos: parsed.photos ?? {} }
+    return { project: normalizeTypography(parsed.project), photos: parsed.photos ?? {} }
   } catch { return null }
+}
+
+
+/** Aplica um preset de tipografia/layout às camadas da identidade, preservando
+ * texto, cor, foto e demais camadas. Funciona em todos os formatos/modelos. */
+export function applyTypographyPreset(project: StudioProject, presetId: TypographyPresetId): StudioProject {
+  const preset = TYPOGRAPHY_PRESETS.find((item) => item.id === presetId) ?? TYPOGRAPHY_PRESETS[0]
+  const story = project.format === 'story'
+  const tokens: Record<string, TypographyToken> = {
+    marca: preset.brand, 'marca-sub': preset.brandSub,
+    titulo: story ? { ...preset.title, y: 0.855 } : preset.title,
+    subtitulo: story ? { ...preset.subtitle, y: preset.id === 'movescolar-classico' ? 0.875 : 0.89 } : preset.subtitle,
+  }
+  const layers = project.layers.map((layer) => {
+    const token = tokens[layer.id]
+    if (token && layer.kind === 'text') {
+      return { ...layer, x: token.x, y: token.y, fontSize: token.fontSize,
+        fontWeight: token.fontWeight, letterSpacing: token.letterSpacing, fontStretch: token.fontStretch }
+    }
+    if (layer.id === 'linha-topo') return { ...layer, y: preset.headerLineY }
+    if (layer.id === 'linha-rodape') {
+      return { ...layer, visible: preset.footerLineY !== null,
+        y: story ? 0.83 : (preset.footerLineY ?? layer.y) }
+    }
+    if (layer.id === 'barra-titulo') {
+      return { ...layer, y: story ? (preset.id === 'movescolar-classico' ? 0.855 : 0.848) : preset.barY,
+        height: preset.barHeight }
+    }
+    return layer
+  })
+  if (!layers.some((layer) => layer.id === 'linha-rodape')) {
+    const barIndex = layers.findIndex((layer) => layer.id === 'barra-titulo')
+    layers.splice(barIndex >= 0 ? barIndex : layers.length, 0,
+      { id: 'linha-rodape', kind: 'shape', name: 'Linha do rodapé', shape: 'line',
+        x: 0.063, y: story ? 0.83 : (preset.footerLineY ?? 0.912), width: 0.874, height: 0.002,
+        rotation: 0, opacity: 1, visible: preset.footerLineY !== null, locked: false, color: '#c9c4b8' })
+  }
+  return { ...project, typographyVersion: 2, typographyPreset: preset.id, layers }
+}
+
+/** Projetos salvos antes da calibração do criado-mudo recebem o preset clássico,
+ * preservando texto, cor e demais camadas. */
+export function normalizeTypography(project: StudioProject): StudioProject {
+  if (project.typographyVersion === 2) {
+    return project.typographyPreset ? project : { ...project, typographyPreset: 'movescolar-classico' }
+  }
+  return applyTypographyPreset(project, 'movescolar-classico')
 }

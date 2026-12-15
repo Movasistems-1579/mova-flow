@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_ADJUSTMENTS, FILTERS, STUDIO_FORMATS, STUDIO_TEMPLATES, applyCropRatio,
+  DEFAULT_ADJUSTMENTS, FILTERS, MOVESCOLAR_TYPOGRAPHY, STUDIO_FORMATS, STUDIO_TEMPLATES,
+  TYPOGRAPHY_PRESETS, applyCropRatio, applyTypographyPreset,
   duplicateLayer, effectiveAdjustments, moveLayer, parseSavedProject, projectFromTemplate,
   pushHistory, redoProject, serializeProject, studioFileName, transformPixels, undoProject,
 } from './studioModel.ts'
@@ -39,6 +40,57 @@ describe('MOVA Flow Photo Studio', () => {
     const beforeAfter = projectFromTemplate('antes-depois')
     expect(beforeAfter.layers.filter((l) => l.kind === 'photo')).toHaveLength(2)
     expect(projectFromTemplate('portfolio').layers.some((l) => l.kind === 'logo')).toBe(true)
+  })
+  it('tipografia segue a proporção estreita do criado-mudo em todos os modelos', () => {
+    expect(MOVESCOLAR_TYPOGRAPHY).toMatchObject({
+      brand: { fontSize: 24, fontWeight: 500, letterSpacing: 0, fontStretch: 0.88 },
+      brandSub: { fontSize: 16, fontWeight: 400, letterSpacing: 0, fontStretch: 0.86 },
+      title: { fontSize: 18, fontWeight: 500, letterSpacing: 0, fontStretch: 0.86 },
+      subtitle: { fontSize: 16, fontWeight: 300, letterSpacing: 0, fontStretch: 0.84 },
+    })
+    for (const template of STUDIO_TEMPLATES) {
+      const layers = projectFromTemplate(template.id).layers
+      const byId = (id: string) => layers.find((l) => l.id === id)!
+      expect(byId('marca')).toMatchObject({ fontSize: 24, letterSpacing: 0, fontStretch: 0.88 })
+      expect(byId('marca-sub')).toMatchObject({ fontSize: 16, fontWeight: 400, letterSpacing: 0, fontStretch: 0.86 })
+      expect(byId('titulo')).toMatchObject({ fontSize: 18, letterSpacing: 0, fontStretch: 0.86 })
+      expect(byId('subtitulo')).toMatchObject({ fontSize: 16, fontWeight: 300, letterSpacing: 0, fontStretch: 0.84 })
+      expect(byId('linha-topo').y).toBe(0.09)
+      expect(byId('linha-rodape')).toBeTruthy()
+    }
+  })
+  it('projeto salvo antigo migra a tipografia preservando o texto', () => {
+    const old = projectFromTemplate('portfolio')
+    delete old.typographyVersion
+    old.layers = old.layers.filter((l) => l.id !== 'linha-rodape').map((l) =>
+      l.id === 'marca' ? { ...l, fontSize: 35, letterSpacing: 1.5, y: 0.045 }
+        : l.id === 'titulo' ? { ...l, text: 'COZINHA', fontSize: 28, letterSpacing: 1.2 } : l)
+    const parsed = parseSavedProject(serializeProject(old, { main: null }))
+    expect(parsed?.project.typographyVersion).toBe(2)
+    expect(parsed?.project.layers.find((l) => l.id === 'marca'))
+      .toMatchObject({ fontSize: 24, letterSpacing: 0, fontStretch: 0.88, y: 0.035 })
+    expect(parsed?.project.layers.find((l) => l.id === 'titulo'))
+      .toMatchObject({ text: 'COZINHA', fontSize: 18, letterSpacing: 0, fontStretch: 0.86 })
+    expect(parsed?.project.layers.some((l) => l.id === 'linha-rodape')).toBe(true)
+  })
+  it('presets clássico e amplo são selecionáveis e preservam texto/foto', () => {
+    expect(TYPOGRAPHY_PRESETS.map((preset) => preset.name))
+      .toEqual(['MOVESCOLAR clássico', 'MOVESCOLAR amplo'])
+    const classic = projectFromTemplate('portfolio')
+    expect(classic.typographyPreset).toBe('movescolar-classico')
+    const amplo = applyTypographyPreset(classic, 'movescolar-amplo')
+    const byId = (project: typeof classic, id: string) => project.layers.find((l) => l.id === id)!
+    expect(amplo.typographyPreset).toBe('movescolar-amplo')
+    expect(byId(amplo, 'marca')).toMatchObject({ fontSize: 35, letterSpacing: 1.5, fontStretch: 1 })
+    expect(byId(amplo, 'titulo')).toMatchObject({ fontSize: 28, letterSpacing: 1.2, fontStretch: 1 })
+    expect(byId(amplo, 'linha-rodape').visible).toBe(false)
+    const back = applyTypographyPreset(amplo, 'movescolar-classico')
+    expect(byId(back, 'marca')).toMatchObject({ fontSize: 24, fontStretch: 0.88 })
+    expect(byId(back, 'linha-rodape').visible).toBe(true)
+    expect(byId(back, 'titulo').text).toBe(byId(classic, 'titulo').text)
+    const story = applyTypographyPreset(projectFromTemplate('stories'), 'movescolar-amplo')
+    expect(byId(story, 'titulo').y).toBe(0.855)
+    expect(byId(story, 'subtitulo').y).toBe(0.89)
   })
   it('camadas movem, duplicam e desfazer/refazer restaura', () => {
     const project = projectFromTemplate('portfolio')

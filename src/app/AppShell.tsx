@@ -304,7 +304,7 @@ export function AppShell() {
             }} />
         )}
         </div>
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.18.0 · PONTE NO CLOUDFLARE</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.18.1 · PONTE NO CLOUDFLARE</footer>
       </section>
       <nav className="mobile-nav" aria-label="Navegação principal no celular">
         {MOBILE_NAV.map((item) => {
@@ -339,7 +339,7 @@ function Models(props: { onOpenEditor: (format: 'vertical' | 'square', template?
     <section className="welcome models-welcome">
       <p className="eyebrow">MODELOS DE EDIÇÃO</p>
       <h2>Escolha um modelo e edite no Photo Studio.</h2>
-      <p>Modelos editáveis da MOVESCOLAR: foto, textos, cores, camadas e exportação PNG/JPG na aba Fotos.</p>
+      <p>Modelos editáveis da MOVESCOLAR: foto, textos, cores, camadas e exportação PNG/JPG na aba Fotos. Presets de tipografia MOVESCOLAR clássico (criado-mudo) e amplo no editor, em Texto ou Modelos.</p>
     </section>
     <div className="model-grid">
       {models.map((model) => (
@@ -410,7 +410,7 @@ function More(props: {
         <p className="muted">Gestão e Connect se falam pela ponte, com aprovação e registro. Mensagem real só sai depois das validações e da sua aprovação.</p>
         <button type="button" className="btn" onClick={props.onOpenBridge}>Abrir Ponte MOVA</button></article>
       <article className="flow-card"><h2>Versão</h2>
-        <p className="muted">MOVA Flow 0.18.0 · Fotos como tela principal · Montserrat na aba Fotos.</p></article>
+        <p className="muted">MOVA Flow 0.18.1 · Fotos como tela principal · Montserrat na aba Fotos.</p></article>
     </div>
   </>)
 }

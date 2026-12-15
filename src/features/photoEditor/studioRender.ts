@@ -57,7 +57,7 @@ function drawPhoto(ctx: CanvasRenderingContext2D, project: StudioProject, layer:
     const gradient = ctx.createLinearGradient(x, y, x + w, y + h)
     gradient.addColorStop(0, '#ddd6c8'); gradient.addColorStop(1, '#b9ac96')
     ctx.fillStyle = gradient; ctx.fillRect(x, y, w, h)
-    ctx.fillStyle = '#4c463c'; ctx.font = `500 ${Math.max(22, W * 0.03)}px ${FONT}`
+    ctx.fillStyle = '#4c463c'; ctx.font = `500 ${Math.max(18, Math.min(W, H) * 0.024)}px ${FONT}`
     ctx.textAlign = 'center'
     ctx.fillText(layer.slot === 'second' ? 'Escolha a foto 2' : 'Escolha uma foto do projeto', x + w / 2, y + h / 2)
     ctx.textAlign = 'left'
@@ -92,7 +92,7 @@ function drawPhoto(ctx: CanvasRenderingContext2D, project: StudioProject, layer:
         ctx.drawImage(image, rect.x - w / 2, rect.y - h / 2, rect.width, rect.height)
         ctx.restore()
         ctx.fillStyle = '#ffffff'; ctx.fillRect(x + w * clamp(compare, 0, 1) - 2, y, 4, h)
-        ctx.font = `500 ${Math.max(18, W * 0.02)}px ${FONT}`; ctx.fillStyle = '#242424'
+        ctx.font = `500 ${Math.max(15, Math.min(W, H) * 0.017)}px ${FONT}`; ctx.fillStyle = '#242424'
         ctx.fillText('ANTES', x + 16, y + 34); ctx.fillText('DEPOIS', x + w - 110, y + 34)
       }
     }
@@ -128,24 +128,33 @@ export function drawStudio(canvas: HTMLCanvasElement, project: StudioProject,
     } else if (layer.kind === 'logo' && logo) {
       ctx.drawImage(logo, layer.x * W, layer.y * H, layer.width * W, layer.width * W)
     } else if (layer.kind === 'text') {
-      const size = (layer.fontSize ?? 28) * (W / 1080)
+      // Escala pelo lado menor: a mesma proporção tipográfica em retrato, quadrado,
+      // Stories e paisagem, sem a fonte explodir nos 1920 px de largura.
+      const typeScale = Math.min(W, H) / 1080
+      const size = (layer.fontSize ?? 28) * typeScale
+      const spacing = (layer.letterSpacing ?? 0) * typeScale
       ctx.font = `${layer.fontWeight ?? 400} ${size}px ${FONT}`
       ctx.fillStyle = layer.color ?? '#242424'
       ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = layer.shadow ?? 0
       ctx.shadowOffsetY = (layer.shadow ?? 0) / 3
-      const lines = wrapText(ctx, layer.text ?? '', layer.width * W, layer.letterSpacing ?? 0)
+      const stretch = clamp(layer.fontStretch ?? 1, 0.6, 1.2)
+      const lines = wrapText(ctx, layer.text ?? '', (layer.width * W) / stretch, spacing)
+      ctx.save()
+      ctx.translate(layer.x * W, 0); ctx.scale(stretch, 1); ctx.translate(-layer.x * W, 0)
       lines.forEach((line, index) => {
-        const lineWidth = spacedWidth(ctx, line, layer.letterSpacing ?? 0)
-        const startX = layer.align === 'center' ? layer.x * W + (layer.width * W - lineWidth) / 2
+        const lineWidth = spacedWidth(ctx, line, spacing) * stretch
+        const visualStartX = layer.align === 'center' ? layer.x * W + (layer.width * W - lineWidth) / 2
           : layer.align === 'right' ? (layer.x + layer.width) * W - lineWidth : layer.x * W
+        const startX = layer.x * W + (visualStartX - layer.x * W) / stretch
         const lineY = layer.y * H + size + index * size * 1.25
         if ((layer.outline ?? 0) > 0) {
           ctx.strokeStyle = layer.outlineColor ?? '#242424'; ctx.lineWidth = layer.outline ?? 0
           let cursor = startX
-          for (const char of line) { ctx.strokeText(char, cursor, lineY); cursor += ctx.measureText(char).width + (layer.letterSpacing ?? 0) }
+          for (const char of line) { ctx.strokeText(char, cursor, lineY); cursor += ctx.measureText(char).width + spacing }
         }
-        drawSpaced(ctx, line, startX, lineY, layer.letterSpacing ?? 0)
+        drawSpaced(ctx, line, startX, lineY, spacing)
       })
+      ctx.restore()
     } else if (layer.kind === 'shape' || layer.kind === 'decor') {
       ctx.fillStyle = layer.color ?? project.accent
       const x = layer.x * W; const y = layer.y * H; const w = layer.width * W; const h = Math.max(2, layer.height * H)
@@ -155,7 +164,7 @@ export function drawStudio(canvas: HTMLCanvasElement, project: StudioProject,
       } else ctx.fillRect(x, y, w, h)
     } else if (layer.kind === 'icon') {
       ctx.fillStyle = layer.color ?? project.accent
-      ctx.font = `500 ${(layer.fontSize ?? 54) * (W / 1080)}px ${FONT}`
+      ctx.font = `500 ${(layer.fontSize ?? 54) * (Math.min(W, H) / 1080)}px ${FONT}`
       ctx.textAlign = 'center'
       ctx.fillText(layer.glyph ?? '★', (layer.x + layer.width / 2) * W, layer.y * H + (layer.fontSize ?? 54))
       ctx.textAlign = 'left'

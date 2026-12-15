@@ -1,6 +1,6 @@
 # MOVA Flow Photo Studio — desenvolvimento local (15/12/2026)
 
-Estado: publicado em produção em 15/12/2026 como MOVA Flow 0.18.0, com autorização expressa do João. Ponte MOVA, banco e credenciais não foram alterados.
+Estado: publicado em produção em 15/12/2026 como MOVA Flow 0.18.1, com autorização expressa do João. Ponte MOVA, banco e credenciais não foram alterados.
 
 ## Arquitetura
 - `src/features/photoEditor/studioModel.ts`: formatos, ajustes, filtros, camadas, modelos, histórico, recorte, salvamento e nome de exportação.
@@ -21,3 +21,15 @@ Ajustes de brilho, contraste, saturação, temperatura, exposição, nitidez, so
 
 ## Testar
 No iPhone: abrir https://mova-flow.pages.dev/ (atualizar a página se abrir versão antiga), aba Fotos. Local: `npm install`, `npm run dev -- --host 0.0.0.0`.
+
+## Calibração tipográfica 0.18.1 (15/12/2026)
+
+João comparou a cozinha exportada com o post do criado-mudo e pediu ajuste de tudo.
+Escala MOVESCOLAR recalibrada pela referência 1080 × 1350 (marca 159 px, subtítulo
+148 px, cidade 129 px): marca Montserrat 500 24 px condensada a 88%, subtítulo
+400 16 px a 86%, título 500 18 px a 86% e cidade 300 16 px a 84%, tracking 0,
+linhas do topo/rodapé nas posições da referência. Vale para os 10 modelos, os
+4 formatos (escala pelo lado menor do canvas), prévia e PNG/JPG. Selecionável no editor (Texto ou Modelos) como preset **MOVESCOLAR clássico**;
+a opção anterior continua como preset **MOVESCOLAR amplo**. Projeto salvo
+antigo migra para o clássico preservando texto e cor. Logo, cores, funções e
+Ponte intactos.

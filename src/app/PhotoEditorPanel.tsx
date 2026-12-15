@@ -9,9 +9,11 @@ import { MOVESCOLAR_LOGO_DATA_URL } from '../features/photoEditor/movescolarLogo
 import { clamp } from '../features/photoEditor/photoEditorModel.ts'
 import {
   ADJUSTMENT_LABELS, CROP_RATIOS, DEFAULT_ADJUSTMENTS, FILTERS, STUDIO_FORMATS, STUDIO_TEMPLATES,
-  applyCropRatio, duplicateLayer, layerId, moveLayer, parseSavedProject, projectFromTemplate,
+  TYPOGRAPHY_PRESETS, applyCropRatio, applyTypographyPreset, duplicateLayer, layerId, moveLayer,
+  parseSavedProject, projectFromTemplate,
   pushHistory, redoProject, serializeProject, studioFileName, undoProject,
   type Adjustments, type History, type StudioFormat, type StudioLayer, type StudioProject,
+  type TypographyPresetId,
 } from '../features/photoEditor/studioModel.ts'
 import { drawStudio, layerAtPoint } from '../features/photoEditor/studioRender.ts'
 
@@ -85,7 +87,15 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
   }
   function patchProject(patch: Partial<StudioProject>, record = true) { commit({ ...project, ...patch }, record) }
   function patchLayer(id: string, patch: Partial<StudioLayer>, record = true) {
-    commit({ ...project, layers: project.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) }, record)
+    const manualType = ['marca', 'marca-sub', 'titulo', 'subtitulo'].includes(id)
+      && ('fontSize' in patch || 'fontWeight' in patch || 'letterSpacing' in patch || 'fontStretch' in patch)
+    commit({ ...project, typographyPreset: manualType ? undefined : project.typographyPreset,
+      layers: project.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) }, record)
+  }
+  function applyPreset(presetId: TypographyPresetId) {
+    commit(applyTypographyPreset(project, presetId))
+    const preset = TYPOGRAPHY_PRESETS.find((item) => item.id === presetId)
+    setNotice(`Preset ${preset?.name ?? ''} aplicado ao topo e rodapé. Foto e textos continuam editáveis.`)
   }
   function undo() { const result = undoProject(history, project); setHistory(result.history); setProject(result.project) }
   function redo() { const result = redoProject(history, project); setHistory(result.history); setProject(result.project) }
@@ -162,7 +172,7 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
   function addText() {
     const layer: StudioLayer = { id: layerId('texto'), kind: 'text', name: 'Texto livre', text: 'Novo texto',
       x: 0.12, y: 0.42, width: 0.72, height: 0.08, rotation: 0, opacity: 1, visible: true, locked: false,
-      fontSize: 42, fontWeight: 500, color: '#242424', letterSpacing: 0, align: 'left', shadow: 0, outline: 0, outlineColor: '#ffffff' }
+      fontSize: 32, fontWeight: 500, color: '#242424', letterSpacing: 0, align: 'left', shadow: 0, outline: 0, outlineColor: '#ffffff' }
     commit({ ...project, layers: [...project.layers, layer], selectedId: layer.id }); setTool('texto')
   }
   function addElement(kind: 'shape' | 'icon' | 'decor', value: string) {
@@ -173,8 +183,9 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
     commit({ ...project, layers: [...project.layers, layer], selectedId: layer.id }); setTool('camadas')
   }
   function applyTemplate(id: string) {
-    const next = projectFromTemplate(id)
+    let next = projectFromTemplate(id)
     next.adjustments = project.adjustments; next.filter = project.filter; next.filterIntensity = project.filterIntensity
+    if (project.typographyPreset) next = applyTypographyPreset(next, project.typographyPreset)
     commit(next); setNotice('Modelo aplicado. Foto, textos, cores e posições continuam editáveis.')
   }
   async function download() {
@@ -199,6 +210,20 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
       <label>{label} <span>{Math.round(value * (step < 0.1 ? 100 : 1))}{step < 0.1 ? '%' : ''}</span></label>
       <input type="range" min={min} max={max} step={step} value={value} disabled={disabled}
         aria-label={label} onChange={(e) => onChange(Number(e.target.value))} />
+    </div>
+  )
+
+  const presetPicker = (
+    <div className="field">
+      <label>Preset de tipografia e layout</label>
+      <div className="studio-template-list">
+        {TYPOGRAPHY_PRESETS.map((preset) =>
+          <button key={preset.id} type="button" className={project.typographyPreset === preset.id ? 'active' : ''}
+            aria-pressed={project.typographyPreset === preset.id} onClick={() => applyPreset(preset.id)}>
+            <strong>{preset.name}</strong><span>{preset.detail}</span>
+          </button>)}
+      </div>
+      <p className="hint">Aplica tamanhos, pesos e espaçamentos do topo e rodapé. Exporta igual em PNG/JPG.</p>
     </div>
   )
 
@@ -303,6 +328,7 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
           </div>}
 
           {tool === 'texto' && <div className="studio-pane"><h2>Textos</h2>
+            {presetPicker}
             <button type="button" className="btn btn-dark" onClick={addText}>Adicionar texto</button>
             {selected?.kind === 'text' ? <>
               <div className="field"><label htmlFor="texto-camada">Texto selecionado</label>
@@ -310,6 +336,7 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
                   onChange={(e) => patchLayer(selected.id, { text: e.target.value }, false)} /></div>
               {slider('Tamanho', selected.fontSize ?? 28, 12, 120, 1, (v) => patchLayer(selected.id, { fontSize: v }, false))}
               {slider('Espaçamento entre letras', selected.letterSpacing ?? 0, 0, 12, 0.5, (v) => patchLayer(selected.id, { letterSpacing: v }, false))}
+              {slider('Largura da letra', selected.fontStretch ?? 1, 0.7, 1.1, 0.01, (v) => patchLayer(selected.id, { fontStretch: v }, false))}
               {slider('Opacidade', selected.opacity, 0.1, 1, 0.01, (v) => patchLayer(selected.id, { opacity: v }, false))}
               {slider('Sombra', selected.shadow ?? 0, 0, 30, 1, (v) => patchLayer(selected.id, { shadow: v }, false))}
               {slider('Contorno', selected.outline ?? 0, 0, 8, 0.5, (v) => patchLayer(selected.id, { outline: v }, false))}
@@ -384,6 +411,7 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
           </div>}
 
           {tool === 'modelos' && <div className="studio-pane"><h2>Modelos profissionais</h2>
+            {presetPicker}
             <div className="studio-template-list">{STUDIO_TEMPLATES.map((template) =>
               <button key={template.id} type="button" className={project.templateId === template.id ? 'active' : ''}
                 onClick={() => applyTemplate(template.id)}>
