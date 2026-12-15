@@ -1,0 +1,20 @@
+name = "mova-flow-bridge"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mova-flow-bridge"
+database_id = "SUBSTITUIR_PELO_ID_DO_D1"
+
+[triggers]
+crons = ["* * * * *"]
+
+# Segredo obrigatório (nunca neste arquivo):
+#   wrangler secret put BRIDGE_MASTER_KEY
+# Gere 32 bytes aleatórios em base64 e guarde só como secret do Worker.
+
+[[services]]
+binding = "CONNECT_SERVICE"
+service = "mova-connect"

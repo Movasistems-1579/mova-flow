@@ -1,13 +1,11 @@
 # MOVA Flow | Ponte Gestão ↔ Connect — passo a passo para ligar de verdade
 
-> **Estado em 15/12/2026 (0.13.0): ponte PREPARADA, não conectada.**
-> A camada de transporte está pronta e testada localmente
-> (`src/features/bridge/bridgeTransport.ts`): envelope validado, idempotência,
-> assinatura HMAC-SHA256 com janela anti-replay, fila de ações de saída com retry/backoff
-> e adaptadores por destino (simulado é o padrão). **Nenhuma API do MOVA Gestão ou do
-> MOVA Connect foi confirmada como existente**, nenhum serviço real foi chamado e nenhum
-> dado de produção trafega. Este documento é a ordem segura para ligar quando cada lado
-> estiver pronto — sem confundir tela pronta com integração testada.
+> **Estado em 15/12/2026 (0.14.0): backend da ponte NO AR** no Cloudflare
+> (Worker `mova-flow-bridge` + D1 + cron de 1 min, plano gratuito), testado ponta
+> a ponta com dados marcados e limpos depois. Falta plugar Gestão e Connect:
+> emitir eventos assinados e expor `POST /bridge/actions` (kits em
+> `MOVA_BRIDGE_KIT_GESTAO.md` / `MOVA_BRIDGE_KIT_CONNECT.md`), configurar URLs de
+> destino e segredos na tela Ponte MOVA. Produção dos dois não foi tocada.
 
 ## 1. O que já está pronto no Flow
 

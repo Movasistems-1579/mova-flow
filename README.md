@@ -1,4 +1,4 @@
-# MOVA Flow | 0.13.1 — automação para qualquer negócio + Ponte MOVA preparada, aprovação e espera
+# MOVA Flow | 0.14.0 — automação para qualquer negócio + Ponte MOVA com backend no ar, aprovação e espera
 
 ![MOVA Flow](public/mova-flow-logo.svg)
 
@@ -14,10 +14,15 @@ comunicação): Gestão registra, Flow decide, Connect comunica — e no sentido
 escuta, Flow decide, Gestão age. Gestão e Connect são as primeiras integrações, não o limite
 do produto: o mesmo desenho serve para qualquer negócio.
 
-> **Estado atual, sem maquiagem:** esta versão funciona 100% no navegador, com dados salvos no
-> `localStorage` deste aparelho. Nenhum serviço externo, banco de dados, login (MOVA ID) ou
-> hospedagem está conectado. Os templates simulam eventos; nenhuma mensagem é enviada e nenhum
-> dado de produção é tocado.
+> **Estado atual, sem maquiagem:** os fluxos funcionam no navegador (dados no `localStorage`
+> deste aparelho) e a **Ponte MOVA tem backend real no ar** no Cloudflare
+> (`https://mova-flow-bridge.jotav031501.workers.dev`, Worker + D1, plano gratuito):
+> recebe webhooks assinados, valida envelope, deduplica, bloqueia sem consentimento,
+> roteia pelas regras, grava histórico e entrega ações ao destino configurado com
+> retry. **Gestão e Connect ainda não estão plugados** (código/API deles não acessíveis
+> neste ambiente): kits prontos em `docs/MOVA_BRIDGE_KIT_GESTAO.md` e
+> `docs/MOVA_BRIDGE_KIT_CONNECT.md`. Nenhuma mensagem real é enviada e nenhum dado de
+> produção é tocado. Site: https://mova-flow.pages.dev/
 
 ## O que já funciona no navegador
 
@@ -34,8 +39,8 @@ do produto: o mesmo desenho serve para qualquer negócio.
   são reconhecidos), execução real pelo motor local e resultado etapa por etapa.
 - **Execuções** — histórico persistido localmente (até 200), detalhe com status, duração,
   etapas executadas, entrada, variáveis finais e erro; limpar histórico.
-- **Ponte MOVA preparada para ligar** — a ponte Gestão ↔ Flow ↔ Connect com transporte
-  pronto e testado, ainda **não conectada** a nenhum sistema real:
+- **Ponte MOVA com backend no ar** — a ponte Gestão ↔ Flow ↔ Connect com backend real
+  no Cloudflare (Worker + D1), pronta para Gestão e Connect plugarem:
   catálogo de eventos dos dois sentidos (orçamento aprovado/sem resposta, agendamento,
   pagamento, estoque mínimo, prazo vencendo; novo lead, resposta, aniversário, campanha,
   e-mail falhou; mais webhook genérico), regras de roteamento editáveis
@@ -44,7 +49,10 @@ do produto: o mesmo desenho serve para qualquer negócio.
   pelo motor de fluxos. Envelope de webhook validado, idempotência (duplicado não executa
   duas vezes), assinatura HMAC-SHA256 com janela anti-replay, fila de ações de saída com
   retry/backoff, tela de preparação (URLs não secretas, ambiente, saúde da conexão, teste
-  simulado e checklist do que falta). Nada é enviado ao Connect nem criado no Gestão.
+  simulado e checklist do que falta). A tela Ponte MOVA mostra saúde/eventos/caixa de
+  saída reais do backend, ativação com chave criada no navegador, testes reais marcados
+  e configuração de destinos/segredos (cifrados no servidor). Sem Gestão/Connect
+  plugados, nada é enviado ao Connect nem criado no Gestão.
   Contrato em `docs/MOVA_BRIDGE_CONTRACT.md` e passo a passo para ligar de verdade em
   `docs/MOVA_BRIDGE_GO_LIVE.md`.
 - **Aprovação humana** — etapa que pausa o fluxo em “aguardando aprovação”, mostrando título,
@@ -223,6 +231,6 @@ o código no repositório. As setas `→` do diagrama da Ponte indicam a direç�
 não fazem parte da marca.
 
 
-## Ícone na Tela de Início (0.13.1)
+## Ícone na Tela de Início
 
 O ícone de instalação usa PNG da logo oficial exata do MOVA (`apple-touch-icon.png` 180×180 para iOS, `icon-192.png` e `icon-512.png` no manifest, `icon-maskable-512.png` para máscara), porque o iOS não aceita SVG como apple-touch-icon. Só recorte de margem vazia e redimensionamento proporcional com fundo branco, sem girar, espelhar ou redesenhar a marca.

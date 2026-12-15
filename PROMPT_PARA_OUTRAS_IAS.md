@@ -41,11 +41,23 @@ ou webhook genérico de qualquer negócio.
 - **MOVA ID** — identidade compartilhada **proposta**, ainda não existe: login único,
   permissões por produto e isolamento de dados por empresa são desenho, não realidade.
 
-## Estado real atual (versão 0.13.0) — seja honesto sobre isto
+## Estado real atual (versão 0.14.0) — seja honesto sobre isto
 
-Funciona 100% no navegador, com dados no `localStorage` do aparelho. **Nenhum backend,
-banco, login ou serviço externo está conectado. A ponte está PREPARADA, não conectada
-em produção. Nenhuma API do Gestão ou do Connect foi confirmada como existente.**
+Fluxos funcionam no navegador (dados no `localStorage` do aparelho) e a **Ponte MOVA
+tem backend real no ar**: Cloudflare Worker `mova-flow-bridge` + D1 + cron de 1 min em
+`https://mova-flow-bridge.jotav031501.workers.dev` (site em
+`https://mova-flow.pages.dev/`). O backend recebe webhooks assinados
+(`POST /webhooks/gestao|connect|generic`), valida envelope v1, deduplica por id,
+bloqueia comunicação sem consentimento, roteia pelas regras, grava eventos/caixa de
+saída no D1 e entrega em `{destino}/bridge/actions` com retry quando a URL de destino
+está configurada; sem destino, a ação fica `aguardando_destino`. A tela Ponte MOVA
+ativa a ponte com chave criada no navegador do dono (só o hash vai ao servidor),
+mostra saúde/eventos/caixa reais e configura destinos/segredos cifrados.
+**Gestão e Connect ainda NÃO estão plugados**: código/API deles não estavam acessíveis
+(Gestão em produção MOVESCOLAR/JCS intocado; Connect é Worker sem código acessível e
+automação não validada). Kits prontos: `docs/MOVA_BRIDGE_KIT_GESTAO.md` e
+`docs/MOVA_BRIDGE_KIT_CONNECT.md`. Não diga que Gestão/Connect estão integrados até
+emitirem/receberem de verdade com evidência.
 
 O que já funciona localmente:
 
@@ -65,14 +77,12 @@ O que já funciona localmente:
     agendamento em servidor** — não prometa isso.
 - **Execuções**: histórico local (até 200) com detalhe por etapa, estado pausado
   persistido e fotografia da definição para retomar mesmo se o fluxo for editado.
-- **Ponte MOVA preparada**: catálogo de eventos/ações dos dois sentidos + genérico,
-  regras de roteamento editáveis, caixa de eventos e camada de transporte pronta e
-  testada — envelope de webhook v1 validado (malformado rejeitado com motivo),
-  idempotência por id (duplicado não executa duas vezes), assinatura HMAC-SHA256 com
-  janela anti-replay, fila de ações de saída com retry/backoff/limite, adaptadores por
-  destino (simulado é o padrão; HTTP existe atrás de interface e, sem URL configurada,
-  nada sai da máquina), tela de preparação com URLs não secretas, ambiente dev/produção,
-  saúde da conexão, teste em modo simulado e checklist do que falta.
+- **Ponte MOVA com backend no ar** (`worker/src/index.js`, testes em `worker/test/`):
+  catálogo de eventos/ações dos dois sentidos + genérico, regras no servidor,
+  envelope validado, idempotência, HMAC anti-replay, bloqueio LGPD sem consentimento,
+  caixa de saída com retry/backoff e cron, entrega real ao destino configurado
+  (service binding para o Worker do Connect), modo de teste com chave de acesso e
+  simulação local separada na tela.
 - **Templates genéricos** editáveis, incluindo “Proposta sem resposta → espera 2 dias →
   aprovação → follow-up” e “Pagamento confirmado → aprovação → confirmação ao cliente”.
 - **Mobile/PWA**: barra inferior no celular, telas mobile-first, manifest e service
@@ -102,8 +112,10 @@ Testes com Vitest (`src/**/*.test.ts`) e runner nativo do Node (`tests/*.test.mj
   fila/retry, adaptadores, saúde/checklist.
 - `src/lib/localStore.ts` — persistência em `localStorage` (fluxos, execuções, regras,
   eventos, fila e configuração não secreta da ponte).
-- `docs/` — contrato da ponte, passo a passo para ligar (`MOVA_BRIDGE_GO_LIVE.md`) e
-  documentos de arquitetura/decisões. `database/migrations/` é referência: **SQL não
+- `worker/` — backend da ponte (Worker + D1): `src/index.js`, `schema.sql`,
+  `wrangler.toml` (sem segredos), `README.md`, testes.
+- `docs/` — contrato da ponte, passo a passo (`MOVA_BRIDGE_GO_LIVE.md`), kits de
+  ligação Gestão/Connect e documentos de arquitetura/decisões. `database/migrations/` é referência: **SQL não
   aplicado**, não aplique sem RLS/autorização revisadas.
 
 ## Como rodar, testar e buildar

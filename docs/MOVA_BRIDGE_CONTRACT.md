@@ -1,10 +1,12 @@
 # MOVA Flow | Contrato da Ponte Gestão ↔ Flow ↔ Connect
 
-> **Estado em 15/12/2026:** contrato **proposto e simulado localmente** no MOVA Flow
-> (versão 0.13.0, aba “Ponte MOVA”). **Nenhuma API descrita aqui existe ainda** no
-> MOVA Gestão ou no MOVA Connect, nenhum sistema em produção foi conectado e nenhum
-> dado real trafega. Este documento define o que cada produto precisaria expor para a
-> ponte sair da simulação — sem presumir que já expõe.
+> **Estado em 15/12/2026 (0.14.0): backend da ponte NO AR** em
+> `https://mova-flow-bridge.jotav031501.workers.dev` (Cloudflare Worker + D1):
+> `POST /webhooks/gestao|connect|generic`, `GET /health`, `GET /events`,
+> `GET /outbox`, retry e entrega em `{destino}/bridge/actions`. Modo de teste
+> exige chave de acesso (`Authorization: Bearer`) + `x-mova-test: 1` ou
+> `simulated: true`; webhook real exige assinatura HMAC com o segredo da origem.
+> **Gestão e Connect ainda não emitem/recebem** — ver kits de ligação.
 
 ## 1. Papel de cada produto
 
@@ -187,7 +189,7 @@ máximo de 200); na versão real, fica no servidor, por workspace, com retençã
 - [ ] Banco decidido (Neon/Supabase), custo aprovado, SQL só com RLS/autorização revisadas.
 - [ ] Hospedagem/domínio escolhidos; publicar só após testar, sem custo pago sem aprovação.
 
-## 9. O que já está pronto nesta versão (0.13.0 — ponte preparada)
+## 9. O que já está pronto (0.14.0 — backend da ponte no ar)
 
 - Catálogo tipado de eventos e ações (`src/features/bridge/bridgeModel.ts`), com os
   mesmos nomes deste contrato.

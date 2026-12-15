@@ -209,7 +209,7 @@ export function AppShell() {
             </button>
           ))}
         </nav>
-        <div className="sidebar-foot">Dados salvos neste navegador.<br />Backend ainda não conectado.</div>
+        <div className="sidebar-foot">Fluxos neste navegador.<br />Ponte com backend no Cloudflare.</div>
       </aside>
       <section className="content">
         <header className="topbar">
@@ -264,7 +264,7 @@ export function AppShell() {
             }} />
         )}
         </div>
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.13.1 · DADOS LOCAIS NESTE NAVEGADOR</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.14.0 · PONTE NO CLOUDFLARE</footer>
       </section>
       <nav className="mobile-nav" aria-label="Navegação principal no celular">
         {MOBILE_NAV.map((item) => {
@@ -305,7 +305,7 @@ function Overview(props: {
     <section className="welcome">
       <p className="eyebrow">AUTOMAÇÃO DE PROCESSOS</p>
       <h2>Seus processos, em um só fluxo.</h2>
-      <p>Automação para qualquer negócio — vendas, atendimento, financeiro, operações, marketing e administrativo: quando algo acontece, faça outra coisa. Nesta versão você cria e executa fluxos de verdade no navegador, com templates genéricos simulando os eventos. Nenhum serviço externo está conectado ainda, e tudo fica salvo só neste aparelho. Na aba Ponte MOVA, o Flow já faz a ponte simulada entre MOVA Gestão e MOVA Connect — evento de um lado, regra no meio, ação do outro — sem tocar em nenhum sistema em produção.</p>
+      <p>Automação para qualquer negócio — vendas, atendimento, financeiro, operações, marketing e administrativo: quando algo acontece, faça outra coisa. Você cria e executa fluxos no navegador e, na aba Ponte MOVA, o backend real no Cloudflare recebe eventos, roteia pelas regras, grava histórico e entrega ações quando o destino está configurado. Gestão e Connect ainda precisam plugar nos endereços da ponte; a simulação local continua separada.</p>
       <div className="actions">
         <button type="button" className="btn btn-light" onClick={props.onCreate}>Novo fluxo</button>
         <button type="button" className="btn btn-ghost-light" onClick={props.onOpenFlows}>Ver fluxos</button>
@@ -766,8 +766,8 @@ function Integrations() {
     { name: 'Pagamentos e financeiro', status: 'Planejado', detail: 'Pagamento confirmado, boleto/pix vencendo, cobrança e recibo como gatilhos ou ações. Nenhum provedor de pagamento está conectado.' },
     { name: 'Agenda, tarefas e formulários', status: 'Planejado', detail: 'Agendamento criado, tarefa vencendo e formulário preenchido (site, landing page ou ferramenta externa) como início de fluxo.' },
     { name: 'APIs e webhooks genéricos', status: 'Planejado', detail: 'A forma universal de ligar qualquer negócio: um sistema avisa um evento, o Flow aplica a regra e chama outro sistema. O motor atual só executa etapas internas e determinísticas, sem chamar serviços externos nem executar código arbitrário.' },
-    { name: 'MOVA Gestão', status: 'Ponte preparada, não conectada', detail: 'Na aba Ponte MOVA a ponte já está preparada para ligar (envelope validado, idempotência, assinatura HMAC, fila com retry e checklist de ativação) e dá para simular eventos do Gestão (orçamento aprovado/sem resposta, agendamento, pagamento, estoque mínimo, prazo vencendo) e ações de volta (tarefa, orçamento rascunho, agenda, status). O Gestão real, em produção para MOVESCOLAR e JCS Móveis, ainda não está conectado: falta API/webhook de eventos, MOVA ID e permissões. O Flow não duplica o que o Gestão já faz por dentro.' },
-    { name: 'MOVA Connect', status: 'Ponte preparada, não conectada', detail: 'Na aba Ponte MOVA a ponte já está preparada para ligar (envelope validado, idempotência, assinatura HMAC, fila com retry e checklist de ativação) e dá para simular eventos do Connect (novo lead, resposta, aniversário, campanha, e-mail falhou) e ações de volta (mensagem, follow-up, registro de comunicação). O Connect real ainda não está conectado e nada é enviado: falta validar automação/envio, API, consentimento e descadastramento (LGPD).' },
+    { name: 'MOVA Gestão', status: 'Backend da ponte no ar; Gestão pronto para plugar', detail: 'O backend da ponte recebe webhooks assinados do Gestão, roteia e gera ações para o Connect, e entrega ações de volta quando a URL de destino do Gestão estiver configurada. O Gestão real ainda precisa emitir os eventos e expor POST /bridge/actions — kit pronto em docs/MOVA_BRIDGE_KIT_GESTAO.md. Produção MOVESCOLAR/JCS não foi tocada.' },
+    { name: 'MOVA Connect', status: 'Backend da ponte no ar; Connect pronto para plugar', detail: 'O backend da ponte recebe webhooks assinados do Connect, bloqueia comunicação sem consentimento, roteia para o Gestão e entrega ações ao Connect quando a URL de destino estiver configurada. O Connect real ainda precisa emitir eventos e expor POST /bridge/actions com consentimento/descadastramento — kit pronto em docs/MOVA_BRIDGE_KIT_CONNECT.md. Nenhuma mensagem real é enviada sem esse plugue.' },
     { name: 'MOVA ID (login compartilhado)', status: 'Proposto', detail: 'Identidade única proposta para o ecossistema, com permissões por produto e isolamento de dados entre apps e empresas. Ainda não existe no Flow: hoje não há login.' },
     { name: 'Banco de dados', status: 'Não conectado', detail: 'Hoje fluxos e execuções ficam no localStorage deste navegador. Banco (Neon, Supabase ou outro) exige decidir projeto, custo, isolamento por empresa e aplicar SQL com RLS/autorização revisadas.' },
     { name: 'Login e usuários (auth)', status: 'Não conectado', detail: 'Ainda não há contas nem permissões. Qualquer pessoa com acesso a este navegador vê os dados locais.' },
@@ -777,7 +777,7 @@ function Integrations() {
     <section className="welcome">
       <p className="eyebrow">INTEGRAÇÕES</p>
       <h2>Nada conectado ainda — e isso é proposital.</h2>
-      <p>Esta versão funciona 100% no navegador, com eventos simulados, para qualquer negócio testar a automação sem risco e sem tocar em nenhum sistema em produção. Abaixo está, sem maquiagem, o que falta conectar e o que cada conexão exige decidir.</p>
+      <p>Os fluxos funcionam no navegador e a Ponte MOVA tem backend real no Cloudflare. Abaixo está, sem maquiagem, o que já está no ar e o que cada sistema ainda precisa plugar.</p>
     </section>
     <div className="flow-grid">
       {items.map((item) => (

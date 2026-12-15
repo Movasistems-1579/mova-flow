@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ConditionOperator } from '../features/workflows/executeWorkflow.ts'
 import { OPERATOR_LABELS, parseKeyValues } from '../features/workflows/editorModel.ts'
 import {
@@ -32,6 +32,24 @@ import {
   type BridgeRule,
   type BridgeSystem,
 } from '../features/bridge/bridgeModel.ts'
+import {
+  claimBridge,
+  fetchBridgeHealth,
+  fetchRemoteBridgeData,
+  generateBridgeKey,
+  loadBridgeBackendSettings,
+  purgeRemoteTestData,
+  retryRemoteOutbox,
+  saveBridgeBackendSettings,
+  saveRemoteConfig,
+  sendRemoteTestEvent,
+  syncRemoteRules,
+  type BridgeBackendSettings,
+  type BridgeHealth,
+  type RemoteBridgeConfig,
+  type RemoteBridgeEvent,
+  type RemoteOutboxAction,
+} from '../features/bridge/bridgeBackend.ts'
 
 function formatDate(iso: string): string {
   const d = new Date(iso)
@@ -186,16 +204,16 @@ export function BridgePanel(props: {
   return (
     <>
       <section className="welcome" aria-labelledby="ponte-titulo">
-        <p className="eyebrow">PONTE MOVA · PREPARADA PARA LIGAR, AINDA NÃO CONECTADA</p>
+        <p className="eyebrow">PONTE MOVA · BACKEND NO AR, GESTÃO E CONNECT PRONTOS PARA PLUGAR</p>
         <h2 id="ponte-titulo">Gestão registra. Flow decide. Connect comunica.</h2>
         <p>
           A ponte liga o <strong>MOVA Gestão</strong> e o <strong>MOVA Connect</strong> sem duplicar o que
           cada um já faz por dentro — e o mesmo desenho serve para qualquer negócio, com CRM, formulário,
           pagamento ou webhook genérico no lugar. Aqui você simula o evento, a regra roteia e a ação é
-          executada localmente pelo motor do Flow. <strong>Nada é enviado, criado ou chamado fora do
-          navegador.</strong> A camada de transporte já está pronta e testada (envelope validado,
-          idempotência, assinatura HMAC, fila com retry) — falta o outro lado expor a API e o backend
-          do Flow, como mostra a preparação abaixo.
+          executada localmente pelo motor do Flow. <strong>O backend da ponte já está no ar</strong>
+          (Cloudflare Worker + D1): recebe webhook assinado, valida, deduplica, roteia, grava e
+          entrega a ação quando o destino está configurado. Gestão e Connect ainda precisam plugar
+          nos endereços abaixo — até lá, a simulação local continua separada e nada é fingido.
         </p>
         <div className="bridge-diagram" aria-label="Diagrama da ponte nos dois sentidos">
           {DIRECTIONS.map((d) => (
@@ -215,11 +233,13 @@ export function BridgePanel(props: {
         <ul className="bridge-status-list">
           <li><span className="badge badge-paused">Gestão: {CONNECTION_STATUS_LABELS[deriveConnectionHealth(config, 'gestao', health.gestao).status]}</span> Falta API/webhook de eventos em dev, MOVA ID e permissões.</li>
           <li><span className="badge badge-paused">Connect: {CONNECTION_STATUS_LABELS[deriveConnectionHealth(config, 'connect', health.connect).status]}</span> Falta validar envio/automação, API, consentimento e descadastramento (LGPD).</li>
-          <li><span className="badge badge-active">Flow: ponte preparada</span> Transporte, regras, fila e histórico prontos e testados localmente; adaptador simulado é o padrão.</li>
+          <li><span className="badge badge-active">Flow: backend no ar</span> Webhook, idempotência, assinatura HMAC, fila com retry e histórico no servidor. Ative abaixo com a sua chave.</li>
         </ul>
       </section>
 
-      <div className="stat-grid" aria-label="Resumo da ponte">
+      <RemoteBridgeSection rules={rules} workspaceId={config.workspaceId} onNotice={props.onNotice} />
+
+      <div className="stat-grid" aria-label="Resumo da ponte local">
         <article className="stat-card"><span className="stat-value">{counts.rules}</span><h3>Regras da ponte</h3><p>{counts.activeRules} ativa(s)</p></article>
         <article className="stat-card"><span className="stat-value">{counts.events}</span><h3>Eventos recebidos</h3><p>simulados, neste navegador</p></article>
         <article className="stat-card"><span className="stat-value">{counts.executed}</span><h3>Executados</h3><p>ação simulada concluída</p></article>
@@ -541,6 +561,268 @@ export function BridgePanel(props: {
         )}
       </section>
     </>
+  )
+}
+
+function RemoteBridgeSection(props: {
+  rules: BridgeRule[]
+  workspaceId: string
+  onNotice: (notice: string) => void
+}) {
+  const [settings, setSettings] = useState<BridgeBackendSettings>(() => loadBridgeBackendSettings())
+  const [keyInput, setKeyInput] = useState('')
+  const [health, setHealth] = useState<BridgeHealth | null>(null)
+  const [events, setEvents] = useState<RemoteBridgeEvent[]>([])
+  const [outbox, setOutbox] = useState<RemoteOutboxAction[]>([])
+  const [remoteConfig, setRemoteConfig] = useState<RemoteBridgeConfig | null>(null)
+  const [destinationUrls, setDestinationUrls] = useState<Record<string, string>>({})
+  const [secrets, setSecrets] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const connected = Boolean(settings.key)
+
+  async function refresh(nextSettings = settings) {
+    setBusy(true); setError(null)
+    try {
+      const h = await fetchBridgeHealth(nextSettings)
+      setHealth(h)
+      if (nextSettings.key) {
+        const data = await fetchRemoteBridgeData(nextSettings)
+        setEvents(data.events); setOutbox(data.outbox); setRemoteConfig(data.config)
+        setDestinationUrls(Object.fromEntries(Object.entries(data.config).map(([k, v]) => [k, v.destinationUrl])))
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não consegui falar com o backend da ponte.')
+    } finally { setBusy(false) }
+  }
+
+  useEffect(() => { void refresh() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function persist(next: BridgeBackendSettings) {
+    setSettings(next); saveBridgeBackendSettings(next)
+  }
+
+  async function activate() {
+    const key = generateBridgeKey()
+    setBusy(true); setError(null)
+    try {
+      await claimBridge(settings, key)
+      const next = { ...settings, key }
+      persist(next)
+      props.onNotice('Ponte ativada: chave criada e guardada só neste navegador. Guarde uma cópia segura dela.')
+      await refresh(next)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não consegui ativar a ponte.')
+    } finally { setBusy(false) }
+  }
+
+  async function useExistingKey() {
+    if (!keyInput.trim()) return
+    const next = { ...settings, key: keyInput.trim() }
+    persist(next); setKeyInput('')
+    await refresh(next)
+  }
+
+  async function sendTest(source: 'gestao' | 'connect') {
+    setBusy(true); setError(null)
+    try {
+      const envelope = source === 'gestao'
+        ? makeBridgeEnvelope('orcamento.aprovado',
+            { cliente: 'Cliente Teste', orcamento: 'ORC-TESTE', valor: 100, consentimento: true, test: true },
+            { workspaceId: props.workspaceId || 'empresa_teste', simulated: true })
+        : makeBridgeEnvelope('contato.novo_lead',
+            { nome: 'Lead Teste', origem: 'teste', interesse: 'orcamento', consentimento: true, test: true },
+            { workspaceId: props.workspaceId || 'empresa_teste', simulated: true })
+      const result = await sendRemoteTestEvent(settings, source, envelope)
+      props.onNotice(result.message)
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Falha ao enviar evento de teste.')
+    } finally { setBusy(false) }
+  }
+
+  async function saveDestinations() {
+    setBusy(true); setError(null)
+    try {
+      const payload: Record<string, Record<string, string>> = {}
+      for (const system of ['gestao', 'connect', 'generic']) {
+        payload[system] = { destinationUrl: destinationUrls[system] || '' }
+        if (secrets[`webhook_${system}`]) payload[system].webhookSecret = secrets[`webhook_${system}`]
+        if (secrets[`destination_${system}`]) payload[system].destinationSecret = secrets[`destination_${system}`]
+      }
+      await saveRemoteConfig(settings, payload)
+      setSecrets({})
+      props.onNotice('Destinos da ponte salvos no servidor. Segredos ficaram cifrados e não voltam para a tela.')
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Falha ao salvar destinos.')
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <section className="panel" aria-labelledby="ponte-real">
+      <div className="section-heading no-margin">
+        <h2 id="ponte-real">Ponte real no servidor</h2>
+        <span className={`badge ${health ? 'badge-active' : 'badge-paused'}`}>
+          {health ? `Backend no ar · v${health.version}` : 'Verificando backend…'}
+        </span>
+      </div>
+      <p className="muted">
+        Backend em <code>{settings.url}</code>. Gestão e Connect emitem para{' '}
+        <code>/webhooks/gestao</code> e <code>/webhooks/connect</code> com assinatura HMAC; a ação
+        gerada é entregue em <code>{'{destino}'}/bridge/actions</code> quando a URL do destino está
+        configurada. Sem destino, ela fica <strong>aguardando destino</strong> — nada é fingido como enviado.
+      </p>
+      {health && (
+        <p className="muted">
+          Saúde real: {health.counters.events} evento(s) no servidor · {health.counters.outbox} ação(ões)
+          na caixa de saída · {health.counters.waitingDestination} aguardando destino ·{' '}
+          {health.counters.delivered} entregue(s) · destinos configurados:{' '}
+          {Object.entries(health.destinationsConfigured).filter(([, v]) => v).map(([k]) => k).join(', ') || 'nenhum ainda'}.
+        </p>
+      )}
+      {error && <p className="warning" role="alert">{error}</p>}
+
+      {!connected ? (
+        <div>
+          <p className="muted">
+            {health && !health.claimed
+              ? 'A ponte ainda não foi ativada. Ative uma vez: a chave de acesso é criada aqui e fica guardada só neste navegador.'
+              : 'A ponte já foi ativada. Cole a chave de acesso guardada para ver eventos e caixa de saída reais.'}
+          </p>
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="ponte-backend-url">Endereço do backend da ponte</label>
+              <input id="ponte-backend-url" inputMode="url" value={settings.url}
+                onChange={(e) => persist({ ...settings, url: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="ponte-chave">Chave de acesso (se já tiver)</label>
+              <input id="ponte-chave" type="password" autoComplete="off" value={keyInput}
+                onChange={(e) => setKeyInput(e.target.value)} placeholder="Cole a chave guardada" />
+            </div>
+          </div>
+          <div className="actions wrap">
+            {health && !health.claimed && (
+              <button type="button" className="btn btn-dark" disabled={busy} onClick={() => void activate()}>
+                Ativar a ponte neste navegador
+              </button>
+            )}
+            <button type="button" className="btn" disabled={busy || !keyInput.trim()} onClick={() => void useExistingKey()}>
+              Usar chave guardada
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => void refresh()}>
+              Verificar saúde
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <div className="actions wrap">
+            <button type="button" className="btn btn-dark" disabled={busy} onClick={() => void sendTest('gestao')}>
+              Testar Gestão → Connect no servidor
+            </button>
+            <button type="button" className="btn btn-dark" disabled={busy} onClick={() => void sendTest('connect')}>
+              Testar Connect → Gestão no servidor
+            </button>
+            <button type="button" className="btn" disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  await syncRemoteRules(settings, props.rules)
+                  props.onNotice('Regras desta tela sincronizadas com o servidor da ponte.')
+                  await refresh()
+                } catch (e) { setError(e instanceof Error ? e.message : 'Falha ao sincronizar regras.') }
+                finally { setBusy(false) }
+              }}>
+              Sincronizar regras com o servidor
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => void refresh()}>Atualizar</button>
+            <button type="button" className="btn" disabled={busy}
+              onClick={async () => {
+                const r = await purgeRemoteTestData(settings)
+                props.onNotice(`Dados de teste limpos no servidor: ${r.deletedEvents} evento(s), ${r.deletedOutbox} ação(ões).`)
+                await refresh()
+              }}>
+              Limpar dados de teste
+            </button>
+            <button type="button" className="btn btn-danger" disabled={busy}
+              onClick={() => { persist({ ...settings, key: '' }); setEvents([]); setOutbox([]) }}>
+              Esquecer chave neste navegador
+            </button>
+          </div>
+
+          <h3>Eventos reais no servidor</h3>
+          {events.length === 0 ? <p className="muted">Nenhum evento no servidor ainda. Use um dos testes acima.</p> : (
+            <ul className="plain-list">
+              {events.slice(0, 20).map((e) => (
+                <li key={e.id} className="row-card"><div>
+                  <strong>{e.type}</strong>
+                  <span className="muted">{e.source} → {e.destination || 'sem destino'} · {e.status}
+                    {e.test ? ' · teste' : ''} · {formatDate(e.receivedAt)}</span>
+                  {e.reason && <span className="muted">{e.reason}</span>}
+                </div></li>
+              ))}
+            </ul>
+          )}
+
+          <h3>Caixa de saída real</h3>
+          {outbox.length === 0 ? <p className="muted">Nenhuma ação gerada ainda.</p> : (
+            <ul className="plain-list">
+              {outbox.slice(0, 20).map((a) => (
+                <li key={a.id} className="row-card"><div>
+                  <strong>{a.actionId}</strong>
+                  <span className="muted">destino {a.destination} · {a.status} · tentativa {a.attempts}/{a.maxAttempts}
+                    {a.test ? ' · teste' : ''}</span>
+                  {a.lastError && <span className="warning">{a.lastError}</span>}
+                </div>
+                {(a.status === 'falhou' || a.status === 'aguardando_retry' || a.status === 'aguardando_destino') && (
+                  <button type="button" className="btn btn-small" disabled={busy}
+                    onClick={async () => { await retryRemoteOutbox(settings, a.id); await refresh() }}>
+                    Tentar entregar
+                  </button>
+                )}</li>
+              ))}
+            </ul>
+          )}
+
+          <h3>Destinos e segredos de integração</h3>
+          <p className="muted">
+            URL de destino é para onde a ponte entrega a ação. Segredo de webhook valida quem emite;
+            segredo de destino assina a entrega. Segredos são cifrados no servidor e nunca voltam
+            para esta tela — campo vazio mantém o que já está salvo.
+          </p>
+          <div className="form-grid">
+            {(['gestao', 'connect', 'generic'] as const).map((system) => (
+              <div className="field" key={system}>
+                <label htmlFor={`destino-${system}`}>URL de destino — {BRIDGE_SYSTEM_LABELS[system]}</label>
+                <input id={`destino-${system}`} inputMode="url" placeholder="https://sistema-dev.exemplo.com"
+                  value={destinationUrls[system] || ''}
+                  onChange={(e) => setDestinationUrls({ ...destinationUrls, [system]: e.target.value })} />
+                <span className="hint">
+                  Webhook: {remoteConfig?.[system]?.webhookSecretConfigured ? 'segredo salvo' : 'sem segredo'} ·
+                  Destino: {remoteConfig?.[system]?.destinationSecretConfigured ? 'segredo salvo' : 'sem segredo'}
+                </span>
+                <input type="password" autoComplete="off" aria-label={`Novo segredo de webhook ${system}`}
+                  placeholder="Novo segredo de webhook (opcional)"
+                  value={secrets[`webhook_${system}`] || ''}
+                  onChange={(e) => setSecrets({ ...secrets, [`webhook_${system}`]: e.target.value })} />
+                <input type="password" autoComplete="off" aria-label={`Novo segredo de destino ${system}`}
+                  placeholder="Novo segredo de destino (opcional)"
+                  value={secrets[`destination_${system}`] || ''}
+                  onChange={(e) => setSecrets({ ...secrets, [`destination_${system}`]: e.target.value })} />
+              </div>
+            ))}
+          </div>
+          <div className="actions">
+            <button type="button" className="btn btn-dark" disabled={busy} onClick={() => void saveDestinations()}>
+              Salvar destinos no servidor
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }
 
