@@ -133,6 +133,7 @@ export function AppShell() {
           <span className="env-pill">LOCAL · SEM BACKEND</span>
         </header>
         {notice && <p className="notice" role="status">{notice}</p>}
+        <div className="view" key={editing ? `edit-${editing.id}` : running ? `run-${running.id}` : section}>
         {section === 'overview' && !editing && !running && (
           <Overview stats={stats} workflows={workflows} executions={executions}
             bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
@@ -171,7 +172,8 @@ export function AppShell() {
               }
             }} />
         )}
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.10.1 · DADOS LOCAIS NESTE NAVEGADOR</footer>
+        </div>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.11.0 · DADOS LOCAIS NESTE NAVEGADOR</footer>
       </section>
     </main>
   )

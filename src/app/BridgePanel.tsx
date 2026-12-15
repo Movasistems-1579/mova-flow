@@ -134,12 +134,12 @@ export function BridgePanel(props: {
           {DIRECTIONS.map((d) => (
             <div className="bridge-lane" key={`${d.from}-${d.to}`}>
               <span className="bridge-node">{BRIDGE_SYSTEM_LABELS[d.from]}</span>
-              <span className="bridge-arrow" aria-hidden="true">—▶</span>
+              <span className="bridge-arrow" aria-hidden="true">→</span>
               <span className="bridge-node bridge-node-flow">
                 <img className="bridge-logo" src="/mova-flow-icon.svg" alt="" width="512" height="512" aria-hidden="true" />
                 MOVA Flow
               </span>
-              <span className="bridge-arrow" aria-hidden="true">—▶</span>
+              <span className="bridge-arrow" aria-hidden="true">→</span>
               <span className="bridge-node">{BRIDGE_SYSTEM_LABELS[d.to]}</span>
               <p>{d.text}</p>
             </div>
@@ -297,9 +297,9 @@ export function BridgePanel(props: {
                   </div>
                   <p className="bridge-route">
                     <strong>{event ? BRIDGE_SYSTEM_LABELS[event.source] : '?'}</strong> · {event?.label ?? rule.eventType}
-                    <span aria-hidden="true"> —▶ </span>
+                    <span aria-hidden="true"> → </span>
                     <strong>Flow</strong>
-                    <span aria-hidden="true"> —▶ </span>
+                    <span aria-hidden="true"> → </span>
                     <strong>{action ? BRIDGE_SYSTEM_LABELS[action.destination] : '?'}</strong> · {action?.label ?? rule.actionId}
                   </p>
                   {rule.conditionPath.trim() && (

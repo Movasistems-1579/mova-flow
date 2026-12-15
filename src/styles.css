@@ -105,3 +105,186 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
 /* 0.10.1 — logo oficial do MOVA Flow */
 .bridge-logo{width:22px;height:22px;border-radius:5px;background:#fff;flex:none}
 @media(max-width:620px){.brand-logo{width:84px;padding:7px 9px;border-radius:9px}}
+
+/* 0.11.0 — design system (skills design_ui_ux, estilos_de_design_frontend,
+   site_premium_animado, animacoes_gsap): base minimalista preto e branco da
+   logo oficial do MOVA, tokens, estados completos e movimento em CSS.
+   Sem biblioteca de animação: as skills recomendam CSS para microinterações
+   e reservam GSAP para timeline complexa/scroll sincronizado. */
+:root{
+  --ink:#141414; --ink-soft:#2b2b2b; --muted:#595959; --faint:#666;
+  --bg:#f5f5f2; --surface:#fff; --surface-soft:#fbfbfa;
+  --line:#e3e3de; --line-strong:#b9b9b2;
+  --success-bg:#e6f4e6; --success-text:#14532d;
+  --warning-bg:#fff3d9; --warning-text:#6b4e00;
+  --danger-bg:#fdf0ef; --danger-text:#8f1d16; --danger:#b3261e;
+  --radius-sm:9px; --radius:14px; --radius-lg:18px;
+  --shadow-sm:0 1px 2px rgba(20,20,20,.05);
+  --shadow:0 10px 28px rgba(20,20,20,.09);
+  --dur-micro:130ms; --dur-ui:240ms; --dur-entrada:460ms;
+  --ease-entra:cubic-bezier(.2,0,0,1); --ease-sai:cubic-bezier(.4,0,1,1);
+  --distancia:12px; --escalonamento:55ms;
+}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-size:16px;line-height:1.55;overflow-x:hidden}
+img{max-width:100%}
+::selection{background:var(--ink);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{
+  outline:2px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 4px rgba(20,20,20,.16)}
+.sidebar button:focus-visible{outline-color:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.25)}
+
+/* Estrutura e hierarquia */
+.shell{grid-template-columns:264px minmax(0,1fr)}
+.sidebar{position:sticky;top:0;height:100vh;height:100dvh;padding:28px 20px;overflow-y:auto}
+.brand{margin:0 0 34px}
+.brand-logo{width:124px;border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow-sm)}
+.eyebrow{color:var(--faint)}
+.sidebar .eyebrow{color:#b5b5b5}
+.content{padding:40px clamp(22px,5vw,72px) 48px;min-width:0}
+.topbar{margin-bottom:30px}
+.topbar h1{font-size:clamp(26px,3.4vw,34px);line-height:1.12;margin:6px 0 0}
+.env-pill{color:var(--muted);border-color:var(--line-strong);background:var(--surface);font-weight:700;white-space:nowrap}
+.view{animation:view-in var(--dur-ui) var(--ease-entra) both}
+@keyframes view-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+footer{color:var(--faint);line-height:1.7}
+
+/* Navegação */
+.nav-item{min-height:44px;border-radius:var(--radius-sm);color:#c9c9c9;font-size:14px;
+  transition:background-color var(--dur-micro) linear,color var(--dur-micro) linear,transform var(--dur-micro) var(--ease-entra)}
+.nav-item:active{transform:scale(.985)}
+.nav-item.active{background:#2c2c2c;color:#fff;font-weight:700;box-shadow:inset 3px 0 0 #fff}
+.sidebar-foot{color:#a8a8a8;line-height:1.6}
+
+/* Hero e superfícies */
+.welcome{border-radius:var(--radius-lg);padding:clamp(26px,4vw,42px);box-shadow:var(--shadow)}
+.welcome .eyebrow{color:#c9c9c9}
+.welcome h2{line-height:1.14;text-wrap:balance}
+.welcome p{color:#d6d6d6}
+.panel,.flow-card,.stat-card,.row-card,.module-card,.empty{border-color:var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm)}
+.panel{padding:clamp(20px,3vw,28px)}
+.stat-value{font-variant-numeric:tabular-nums}
+.stat-card p,.module-card p{color:var(--muted)}
+.muted{color:var(--muted)}
+.hint{color:var(--faint)}
+.section-heading h2{font-size:18px;letter-spacing:-.3px;margin:0}
+.section-heading span{color:var(--faint)}
+
+/* Entrada suave de cards, escalonada no máximo nos primeiros itens */
+@keyframes card-in{from{opacity:0;transform:translateY(var(--distancia))}to{opacity:1;transform:none}}
+.stat-card,.flow-card,.module-card,.row-card,.execution-item{animation:card-in var(--dur-entrada) var(--ease-entra) both}
+.stat-grid>*:nth-child(2),.flow-grid>*:nth-child(2),.module-grid>*:nth-child(2),.plain-list>*:nth-child(2){animation-delay:var(--escalonamento)}
+.stat-grid>*:nth-child(3),.flow-grid>*:nth-child(3),.module-grid>*:nth-child(3),.plain-list>*:nth-child(3){animation-delay:calc(var(--escalonamento)*2)}
+.stat-grid>*:nth-child(4),.flow-grid>*:nth-child(4),.module-grid>*:nth-child(4),.plain-list>*:nth-child(4){animation-delay:calc(var(--escalonamento)*3)}
+.flow-grid>*:nth-child(5),.plain-list>*:nth-child(5){animation-delay:calc(var(--escalonamento)*4)}
+.flow-grid>*:nth-child(6),.plain-list>*:nth-child(6){animation-delay:calc(var(--escalonamento)*5)}
+
+/* Botões e alvos de toque */
+.btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  border-color:var(--line-strong);border-radius:var(--radius-sm);padding:10px 18px;
+  transition:transform var(--dur-micro) var(--ease-entra),background-color var(--dur-micro) linear,border-color var(--dur-micro) linear,box-shadow var(--dur-micro) linear}
+.btn:active{transform:scale(.98)}
+.btn-dark{background:var(--ink);border-color:var(--ink)}
+.btn-small{min-height:44px;padding:9px 14px}
+.btn-danger{color:var(--danger)}
+.link-btn{min-height:44px;display:inline-flex;align-items:center;padding:8px 6px;color:var(--ink)}
+button:disabled{opacity:.5}
+@media(hover:hover){
+  .btn:hover{transform:translateY(-1px);box-shadow:var(--shadow-sm)}
+  .btn-dark:hover{background:#000}
+  .flow-card,.stat-card,.row-card,.module-card{transition:transform var(--dur-ui) var(--ease-entra),box-shadow var(--dur-ui) linear,border-color var(--dur-ui) linear}
+  .flow-card:hover,.stat-card:hover,.row-card:hover,.module-card:hover{transform:translateY(-2px);box-shadow:var(--shadow);border-color:var(--line-strong)}
+  .execution-item{transition:border-color var(--dur-micro) linear,background-color var(--dur-micro) linear}
+}
+
+/* Formulários */
+.field label{color:var(--ink-soft);font-size:13px}
+.field input,.field select,.field textarea{min-height:44px;border-color:var(--line-strong);
+  border-radius:var(--radius-sm);padding:11px 13px;font-size:14px;
+  transition:border-color var(--dur-micro) linear,box-shadow var(--dur-micro) linear}
+.field input:hover,.field select:hover,.field textarea:hover{border-color:#8f8f87}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--ink)}
+.step-card{border-color:var(--line);border-radius:var(--radius);background:var(--surface-soft)}
+.step-number{background:var(--ink)}
+
+/* Selos e retorno */
+.badge{background:#ececea;color:#444}
+.badge-active{background:var(--success-bg);color:var(--success-text)}
+.badge-paused{background:var(--warning-bg);color:var(--warning-text)}
+.badge-draft{background:#e8e8e5;color:#3d3d3d}
+.notice{background:var(--success-bg);border-color:#bcd8bc;color:var(--success-text);
+  border-left:4px solid var(--success-text);animation:card-in var(--dur-ui) var(--ease-entra) both}
+.warning{background:var(--warning-bg);border-color:#e8d29a;color:var(--warning-text)}
+.panel-error{background:var(--danger-bg);border-color:#ecc3c0}
+.panel-error ul{color:var(--danger-text)}
+.empty{border-style:dashed;border-color:var(--line-strong);padding:34px 26px}
+.empty p{color:var(--muted)}
+.execution-item{border-color:var(--line);border-radius:var(--radius);min-height:44px}
+.execution-item.active{border-color:var(--ink);background:#f1f1ec;box-shadow:inset 3px 0 0 var(--ink)}
+.values-table th{color:var(--muted)}
+.values-table th,.values-table td{border-bottom-color:var(--line)}
+.step-results pre{background:var(--bg);border-color:var(--line);border-radius:var(--radius-sm)}
+code{background:#ececea;color:var(--ink)}
+
+/* Ponte MOVA: linha de fluxo animada, finita, só transform/opacity.
+   A seta é indicador de direção do evento; a marca MOVA não é girada nem espelhada. */
+.bridge-lane{border-radius:var(--radius);background:#1d1d1d;border-color:#383838}
+.bridge-node{border-radius:var(--radius-sm);min-height:44px}
+.bridge-arrow{position:relative;display:inline-flex;align-items:center;justify-content:center;
+  min-width:44px;height:24px;color:#fff;font-weight:700;letter-spacing:0}
+.bridge-arrow::after{content:"";position:absolute;left:2px;bottom:1px;width:7px;height:7px;border-radius:50%;
+  background:#fff;opacity:0;animation:bridge-flow 1.7s var(--ease-entra) 3}
+@keyframes bridge-flow{
+  0%{opacity:0;transform:translateX(0)}
+  18%{opacity:1}
+  82%{opacity:1}
+  100%{opacity:0;transform:translateX(33px)}}
+.bridge-route{background:var(--bg);border-color:var(--line);border-radius:var(--radius-sm);overflow-wrap:anywhere}
+.bridge-status-list{color:#d6d6d6}
+
+/* Celular primeiro: sem rolagem horizontal, toque confortável */
+@media(max-width:900px){
+  .shell{grid-template-columns:216px minmax(0,1fr)}
+  .brand-logo{width:104px}
+}
+@media(max-width:680px){
+  .shell{display:block}
+  .sidebar{position:static;height:auto;padding:16px 16px 10px;overflow:visible}
+  .brand{margin:0 0 14px}
+  .brand-logo{width:82px;padding:8px 10px;border-radius:var(--radius-sm)}
+  .sidebar nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+  .nav-item{flex:none;scroll-snap-align:start;padding:11px 14px}
+  .nav-item.active{box-shadow:inset 0 -3px 0 #fff}
+  .content{padding:24px 16px 40px}
+  .topbar{align-items:flex-start;flex-direction:column;gap:12px;margin-bottom:22px}
+  .welcome{padding:26px 20px}
+  .actions{flex-wrap:wrap}
+  .actions .btn{flex:1 1 auto}
+  .toolbar{align-items:stretch}
+  .toolbar .field,.toolbar .btn{width:100%}
+  .field.grow{min-width:0}
+  .field input,.field select,.field textarea{font-size:16px}
+  .flow-grid{grid-template-columns:minmax(0,1fr)}
+  .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .stat-card{padding:16px}
+  .stat-value{font-size:30px}
+  .row-card{flex-direction:column;align-items:stretch}
+  .row-card .btn{width:100%}
+  .bridge-lane{padding:14px}
+  .bridge-arrow{min-width:36px}
+  .bridge-arrow::after{animation-name:bridge-flow-sm}
+  .values-table th{width:34%}
+}
+@keyframes bridge-flow-sm{
+  0%{opacity:0;transform:translateX(0)}
+  18%{opacity:1}
+  82%{opacity:1}
+  100%{opacity:0;transform:translateX(25px)}}
+
+/* Movimento reduzido: estado final direto, sem deslocamento */
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .view,.stat-card,.flow-card,.module-card,.row-card,.execution-item,.notice{animation:none}
+  .bridge-arrow::after{display:none}
+  .btn:hover,.flow-card:hover,.stat-card:hover,.row-card:hover,.module-card:hover{transform:none}
+}

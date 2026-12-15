@@ -1,4 +1,4 @@
-# MOVA Flow | 0.10.1 — automação para qualquer negócio + Ponte MOVA (site funcional local)
+# MOVA Flow | 0.11.0 — automação para qualquer negócio + Ponte MOVA (site funcional local)
 
 ![MOVA Flow](public/mova-flow-logo.svg)
 
@@ -57,6 +57,27 @@ O Flow **não substitui** as ferramentas da empresa nem duplica o que elas já f
 (por exemplo, no MOVA Gestão orçamento aprovado já gera parcelas, agenda, projeto e materiais;
 no MOVA Connect, a automação de e-mail é dele). O papel do Flow é orquestrar eventos **entre**
 sistemas, equipes e canais, com regra visível e histórico de cada execução.
+
+## Design (0.11.0)
+
+Polimento visual guiado pelas skills de design do João — `design_ui_ux`,
+`estilos_de_design_frontend`, `site_premium_animado` e `animacoes_gsap`:
+
+- Base minimalista preto e branco da logo oficial do MOVA, com tokens de cor por papel,
+  espaçamento, raio, sombra e movimento em `src/styles.css`; um estilo base e acento contido,
+  sem misturar linguagens nem usar o laranja do MOVA Gestão.
+- Estados completos (normal, hover, foco visível, pressionado, desabilitado, vazio,
+  sucesso/alerta/erro), alvos de toque de pelo menos 44px, contraste reforçado nos textos
+  secundários e selos, e campos com fonte de 16px no celular para não dar zoom no iOS.
+- Movimento com função em CSS, sem biblioteca nova: transição curta ao trocar de tela,
+  entrada suave e escalonada dos primeiros cards, microinteração de botão/card e linha de
+  fluxo finita no diagrama Gestão → Flow → Connect / Connect → Flow → Gestão, animando só
+  `transform`/`opacity`. As skills reservam GSAP para timeline complexa ou scroll
+  sincronizado, que este app de trabalho não tem; `prefers-reduced-motion` desliga o
+  deslocamento e mostra o estado final.
+- Responsivo pensado para o celular: navegação horizontal com encaixe, grades sem rolagem
+  lateral, ações e campos em largura total quando ajuda o toque.
+
 
 ## Executar localmente
 
@@ -127,9 +148,13 @@ do site apaga fluxos e histórico. Não aplique o SQL até concluir RLS e polít
 
 ## Logo oficial
 
-A identidade do app usa a logo oficial do MOVA Flow enviada pelo João (preto e branco,
-“MOVA” geométrico com triângulo de play e “FLOW” espaçado), sem redesenho: apenas recorte
-das margens vazias e redimensionamento. Ela aparece na sidebar, no nó do Flow na Ponte MOVA
-e como favicon/ícone. Arquivos: `public/mova-flow-logo.svg` (logo completa) e
-`public/mova-flow-icon.svg` (versão quadrada para ícone) — SVG com a imagem oficial embutida,
-para o asset viajar junto com o código no repositório.
+A identidade do app usa exatamente a marca oficial enviada pelo João: é a logo do **MOVA**
+(preto e branco, M e O à esquerda, triângulo sólido apontando para a esquerda com o ponto
+acima à direita, V embaixo à direita) com “FLOW” espaçado embaixo como nome do produto.
+Sem redesenho, sem recriação em SVG/CSS, sem girar, espelhar ou distorcer: apenas recorte
+das margens vazias e redimensionamento proporcional da imagem oficial. Ela aparece na
+sidebar, no nó do Flow na Ponte MOVA e como favicon/ícone. Arquivos:
+`public/mova-flow-logo.svg` (logo completa) e `public/mova-flow-icon.svg` (versão quadrada
+para ícone) — contêineres SVG com a imagem oficial embutida, para o asset viajar junto com
+o código no repositório. As setas `→` do diagrama da Ponte indicam a direção do evento e
+não fazem parte da marca.
