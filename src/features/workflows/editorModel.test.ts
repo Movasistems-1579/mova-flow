@@ -22,16 +22,23 @@ describe('editorModel', () => {
 
   it('fluxos de exemplo são válidos e o ramo da condição é seguido', async () => {
     const seeds = seedWorkflows()
-    expect(seeds).toHaveLength(5)
+    expect(seeds).toHaveLength(6)
     for (const seed of seeds) {
       expect(editorIssues(seed)).toEqual([])
       expect(validateWorkflow(toDefinition(seed))).toEqual([])
     }
+    // Todos os templates genéricos executam com a própria entrada de exemplo.
+    for (const seed of seeds) {
+      const input = parseKeyValues(seed.sampleInputText)
+      expect(input.errors).toEqual([])
+      const result = await executeWorkflow(toDefinition(seed), { input: input.values })
+      expect(result.status).toBe('succeeded')
+    }
     const triagem = seeds[0]
-    const alto = await executeWorkflow(toDefinition(triagem), { input: { valor: 8500 } })
+    const alto = await executeWorkflow(toDefinition(triagem), { input: { valor_potencial: 8500 } })
     expect(alto.status).toBe('succeeded')
     expect(alto.context.prioridade).toBe('alta')
-    const baixo = await executeWorkflow(toDefinition(triagem), { input: { valor: 900 } })
+    const baixo = await executeWorkflow(toDefinition(triagem), { input: { valor_potencial: 900 } })
     expect(baixo.status).toBe('succeeded')
     expect(baixo.context.prioridade).toBe('normal')
   })

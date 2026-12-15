@@ -18,10 +18,24 @@ export interface EditorStep {
   falseValuesText: string
 }
 
+export const WORKFLOW_CATEGORIES = [
+  'Vendas',
+  'Atendimento',
+  'Financeiro',
+  'Operações',
+  'Marketing',
+  'Administrativo',
+  'Geral',
+] as const
+
+export type WorkflowCategory = (typeof WORKFLOW_CATEGORIES)[number]
+
 export interface StoredWorkflow {
   id: string
   name: string
   description: string
+  /** Área do negócio (templates genéricos); opcional para fluxos salvos em versões anteriores. */
+  category?: WorkflowCategory
   status: WorkflowStatus
   createdAt: string
   updatedAt: string
@@ -93,6 +107,7 @@ export function blankWorkflow(): StoredWorkflow {
     id: newId('fluxo'),
     name: 'Novo fluxo',
     description: '',
+    category: 'Geral',
     status: 'draft',
     createdAt: now,
     updatedAt: now,
@@ -283,113 +298,131 @@ function seedStep(
 export function seedWorkflows(): StoredWorkflow[] {
   const now = new Date().toISOString()
   const base = { status: 'active' as WorkflowStatus, createdAt: now, updatedAt: now }
+  const demo =
+    'Template genérico de demonstração local, sem conexão real: nenhum dado sai do navegador e nenhuma mensagem é enviada. Edite ou exclua livremente.'
   return [
     {
       ...base,
+      category: 'Vendas' as WorkflowCategory,
       id: newId('fluxo'),
-      name: 'Orçamento aprovado no Gestão → follow-up no Connect',
-      description:
-        'Demonstração local, sem conexão real: quando um orçamento é aprovado no MOVA Gestão, o Flow prepararia o follow-up ao cliente pelo MOVA Connect. Não duplica parcelas, agenda, projeto nem lista de materiais, que já são do Gestão.',
-      sampleInputText: 'origem = mova_gestao\nevento = orcamento_aprovado\ncliente = Maria Silva\nambiente = cozinha\nvalor = 8500',
+      name: 'Novo lead → qualificação e follow-up',
+      description: `[Vendas] ${demo} Quando um lead chega (site, WhatsApp, indicação ou campanha), o Flow classifica a oportunidade e prepara o próximo contato.`,
+      sampleInputText: 'origem = site\nevento = novo_lead\ncliente = Maria Silva\ncanal = whatsapp\nvalor_potencial = 8500',
       steps: [
-        seedStep('manual_trigger', 'Evento: orçamento aprovado (simulado)'),
+        seedStep('manual_trigger', 'Evento: novo lead (simulado)'),
         seedStep('set_values', 'Registrar triagem', {
-          valuesText: 'etapa = follow_up\ncanal_destino = mova_connect\nresponsavel = atendimento',
+          valuesText: 'etapa = qualificacao\nresponsavel = vendas\nstatus = novo_lead',
         }),
-        seedStep('condition', 'Valor alto?', {
-          path: 'valor',
+        seedStep('condition', 'Oportunidade de valor alto?', {
+          path: 'valor_potencial',
           operator: 'gte',
           valueText: '5000',
-          trueValuesText: 'prioridade = alta\nacao_connect = enviar agradecimento e confirmar proximos passos\nproxima_acao = ligar hoje',
-          falseValuesText: 'prioridade = normal\nacao_connect = enviar agradecimento padrao\nproxima_acao = aguardar retorno do cliente',
+          trueValuesText: 'prioridade = alta\nacao = contato personalizado hoje\nproxima_acao = ligar e agendar reuniao',
+          falseValuesText: 'prioridade = normal\nacao = enviar apresentacao e perguntas de qualificacao\nproxima_acao = aguardar retorno do cliente',
         }),
         seedStep('finish', 'Follow-up preparado (não enviado)'),
       ],
     },
     {
       ...base,
+      category: 'Vendas' as WorkflowCategory,
       id: newId('fluxo'),
-      name: 'Lead no Connect → tarefa/orçamento no Gestão',
-      description:
-        'Demonstração local, sem conexão real: um lead ou resposta de campanha no MOVA Connect viraria tarefa e rascunho de orçamento no MOVA Gestão, conforme o canal.',
-      sampleInputText: 'origem = mova_connect\nevento = novo_lead\ncliente = Joao Pedro\ncanal = whatsapp\nmensagem = Quero um armario sob medida',
+      name: 'Proposta sem resposta → lembrete',
+      description: `[Vendas] ${demo} Proposta enviada e sem retorno há alguns dias vira lembrete educado e tarefa para o responsável.`,
+      sampleInputText: 'evento = proposta_sem_resposta\ncliente = Joao Pedro\nproposta = PROP-1042\ndias_sem_resposta = 4\nvalor = 3200',
       steps: [
-        seedStep('manual_trigger', 'Evento: novo lead (simulado)'),
-        seedStep('condition', 'Veio do WhatsApp?', {
-          path: 'canal',
-          operator: 'eq',
-          valueText: 'whatsapp',
-          trueValuesText:
-            'acao_gestao = criar tarefa de atendimento e rascunho de orcamento\nprazo_resposta = 1 hora',
-          falseValuesText:
-            'acao_gestao = criar tarefa para pedir o WhatsApp do cliente\nprazo_resposta = mesmo dia',
+        seedStep('manual_trigger', 'Evento: proposta parada (simulado)'),
+        seedStep('condition', 'Está há 3 dias ou mais sem resposta?', {
+          path: 'dias_sem_resposta',
+          operator: 'gte',
+          valueText: '3',
+          trueValuesText: 'prioridade = alta\nacao = enviar lembrete e oferecer tirar duvidas\nproxima_acao = ligar amanha se nao responder',
+          falseValuesText: 'prioridade = normal\nacao = aguardar mais um pouco\nproxima_acao = revisar em 2 dias',
         }),
-        seedStep('set_values', 'Marcar atendimento', {
-          valuesText: 'destino = mova_gestao\netapa = primeiro_contato\nstatus = aguardando_cliente',
+        seedStep('finish', 'Lembrete preparado (não enviado)'),
+      ],
+    },
+    {
+      ...base,
+      category: 'Financeiro' as WorkflowCategory,
+      id: newId('fluxo'),
+      name: 'Pagamento confirmado → confirmação e próxima tarefa',
+      description: `[Financeiro] ${demo} Pagamento confirmado gera confirmação ao cliente, baixa na rotina financeira e a próxima tarefa da equipe.`,
+      sampleInputText: 'evento = pagamento_confirmado\ncliente = Ana Costa\nvalor = 1500\nforma_pagamento = pix',
+      steps: [
+        seedStep('manual_trigger', 'Evento: pagamento confirmado (simulado)'),
+        seedStep('set_values', 'Registrar pagamento', {
+          valuesText: 'etapa = pos_pagamento\nstatus_financeiro = pago\nresponsavel = financeiro',
         }),
-        seedStep('finish', 'Tarefa preparada (não criada)'),
+        seedStep('condition', 'Valor de 1000 ou mais?', {
+          path: 'valor',
+          operator: 'gte',
+          valueText: '1000',
+          trueValuesText: 'prioridade = alta\nacao = enviar confirmacao e recibo\nproxima_acao = agendar entrega ou inicio do servico',
+          falseValuesText: 'prioridade = normal\nacao = enviar confirmacao padrao\nproxima_acao = seguir fluxo normal do pedido',
+        }),
+        seedStep('finish', 'Confirmação preparada (não enviada)'),
+      ],
+    },
+    {
+      ...base,
+      category: 'Operações' as WorkflowCategory,
+      id: newId('fluxo'),
+      name: 'Pedido aprovado → operação e aviso ao cliente',
+      description: `[Operações] ${demo} Pedido ou serviço aprovado entra na operação com responsável e prazo, e o cliente recebe o aviso de próximos passos. Serve para comércio, serviços, clínicas, oficinas, marcenarias e qualquer negócio que entrega algo.`,
+      sampleInputText: 'evento = pedido_aprovado\ncliente = Carlos Lima\npedido = PED-208\nvalor = 4200\nprazo_dias = 7',
+      steps: [
+        seedStep('manual_trigger', 'Evento: pedido aprovado (simulado)'),
+        seedStep('set_values', 'Abrir operação', {
+          valuesText: 'etapa = operacao\nstatus = em_andamento\nresponsavel = operacoes',
+        }),
+        seedStep('condition', 'Prazo curto (até 7 dias)?', {
+          path: 'prazo_dias',
+          operator: 'lte',
+          valueText: '7',
+          trueValuesText: 'prioridade = alta\nacao = avisar cliente e priorizar na fila\nproxima_acao = confirmar prazo com a equipe hoje',
+          falseValuesText: 'prioridade = normal\nacao = avisar cliente com o cronograma\nproxima_acao = seguir fila normal',
+        }),
+        seedStep('finish', 'Operação preparada (não criada fora daqui)'),
+      ],
+    },
+    {
+      ...base,
+      category: 'Marketing' as WorkflowCategory,
+      id: newId('fluxo'),
+      name: 'Cliente inativo ou aniversário → reativação',
+      description: `[Marketing/Atendimento] ${demo} Cliente sem comprar há muito tempo, ou fazendo aniversário, entra numa ação de relacionamento com consentimento e opção de descadastro quando houver envio real.`,
+      sampleInputText: 'evento = cliente_inativo\ncliente = Fernanda Alves\ndias_inativo = 120\naniversario_este_mes = true',
+      steps: [
+        seedStep('manual_trigger', 'Evento: reativação (simulado)'),
+        seedStep('condition', 'Inativo há 90 dias ou mais?', {
+          path: 'dias_inativo',
+          operator: 'gte',
+          valueText: '90',
+          trueValuesText: 'prioridade = alta\nacao = mensagem de reativacao com beneficio\nproxima_acao = acompanhar resposta por 7 dias',
+          falseValuesText: 'prioridade = normal\nacao = mensagem de relacionamento ou aniversario\nproxima_acao = manter na rotina de contato',
+        }),
+        seedStep('finish', 'Reativação preparada (não enviada)'),
       ],
     },
     {
       ...base,
       status: 'paused',
+      category: 'Administrativo' as WorkflowCategory,
       id: newId('fluxo'),
-      name: 'Prazo vencendo no Gestão → alerta ao cliente',
-      description:
-        'Demonstração local e pausada, sem conexão real: um prazo perto do vencimento no MOVA Gestão geraria alerta interno e comunicação registrada ao cliente pelo MOVA Connect.',
-      sampleInputText: 'origem = mova_gestao\nevento = prazo_vencendo\npedido = MOV-1042\ncliente = Ana Costa\ndias_restantes = 2',
+      name: 'Tarefa ou prazo vencendo → alerta',
+      description: `[Administrativo/Operações] ${demo} Tarefa, contrato, conta ou prazo perto do vencimento gera alerta interno antes de virar problema.`,
+      sampleInputText: 'evento = prazo_vencendo\ntarefa = Renovar contrato\nresponsavel = administrativo\ndias_restantes = 2',
       steps: [
         seedStep('manual_trigger', 'Evento: prazo vencendo (simulado)'),
         seedStep('condition', 'Faltam 3 dias ou menos?', {
           path: 'dias_restantes',
           operator: 'lte',
           valueText: '3',
-          trueValuesText: 'alerta = urgente\nacao_connect = avisar o cliente sobre o prazo\nproxima_acao = priorizar producao',
-          falseValuesText: 'alerta = dentro do prazo\nacao_connect = nenhuma por enquanto\nproxima_acao = seguir cronograma normal',
+          trueValuesText: 'alerta = urgente\nacao = avisar responsavel e gestor\nproxima_acao = resolver ou renegociar hoje',
+          falseValuesText: 'alerta = dentro do prazo\nacao = nenhuma por enquanto\nproxima_acao = seguir acompanhamento normal',
         }),
         seedStep('finish', 'Alerta preparado (não enviado)'),
-      ],
-    },
-    {
-      ...base,
-      id: newId('fluxo'),
-      name: 'Estoque mínimo / preço do MDF subiu → alerta de compras',
-      description:
-        'Demonstração local, sem conexão real: o MOVA Gestão avisaria estoque no mínimo ou alta no preço do MDF, e o Flow prepararia o alerta de compras com a prioridade.',
-      sampleInputText: 'origem = mova_gestao\nevento = estoque_minimo\nmaterial = MDF branco 15mm\nestoque_atual = 2\nestoque_minimo = 5',
-      steps: [
-        seedStep('manual_trigger', 'Evento: estoque/preço (simulado)'),
-        seedStep('condition', 'Estoque abaixo do mínimo?', {
-          path: 'estoque_atual',
-          operator: 'lt',
-          valueText: '5',
-          trueValuesText: 'prioridade = alta\nacao = cotar material hoje e conferir preco do MDF',
-          falseValuesText: 'prioridade = normal\nacao = acompanhar preco na proxima compra',
-        }),
-        seedStep('finish', 'Alerta de compras preparado (não enviado)'),
-      ],
-    },
-    {
-      ...base,
-      status: 'paused',
-      id: newId('fluxo'),
-      name: 'Resumo diário: contas vencendo e orçamentos sem resposta',
-      description:
-        'Demonstração local e pausada, sem conexão real: todo dia o Flow montaria o resumo (serviços, contas vencendo, material para comprar, orçamentos sem resposta) para envio pelo canal que o João escolher.',
-      sampleInputText: 'origem = mova_gestao\nevento = resumo_diario\ncontas_vencendo = 2\norcamentos_sem_resposta = 3',
-      steps: [
-        seedStep('manual_trigger', 'Evento: resumo diário (simulado)'),
-        seedStep('condition', 'Tem orçamento sem resposta?', {
-          path: 'orcamentos_sem_resposta',
-          operator: 'gt',
-          valueText: '0',
-          trueValuesText: 'destaque = cobrar retorno dos orcamentos\nacao_connect = preparar follow-up aos clientes',
-          falseValuesText: 'destaque = nenhum orcamento parado\nacao_connect = nenhuma por enquanto',
-        }),
-        seedStep('set_values', 'Montar resumo', {
-          valuesText: 'resumo = servicos do dia, contas vencendo, material para comprar e orcamentos sem resposta',
-        }),
-        seedStep('finish', 'Resumo preparado (não enviado)'),
       ],
     },
   ]

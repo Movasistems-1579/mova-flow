@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { executeWorkflow, type ConditionOperator } from '../features/workflows/executeWorkflow.ts'
 import { validateWorkflow } from '../features/workflows/validateWorkflow.ts'
 import {
-  OPERATOR_LABELS, STEP_TYPE_LABELS, blankWorkflow, editorIssues, makeStep, newId,
+  OPERATOR_LABELS, STEP_TYPE_LABELS, WORKFLOW_CATEGORIES, blankWorkflow, editorIssues, makeStep, newId,
   parseKeyValues, stepLabels, toDefinition,
-  type EditorStep, type StoredExecution, type StoredWorkflow,
+  type EditorStep, type StoredExecution, type StoredWorkflow, type WorkflowCategory,
 } from '../features/workflows/editorModel.ts'
 import { loadExecutions, loadWorkflows, saveExecutions, saveWorkflows } from '../lib/localStore.ts'
 
@@ -158,7 +158,7 @@ export function AppShell() {
               }
             }} />
         )}
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.8.1 · DADOS LOCAIS NESTE NAVEGADOR</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.9.0 · DADOS LOCAIS NESTE NAVEGADOR</footer>
       </section>
     </main>
   )
@@ -181,7 +181,7 @@ function Overview(props: {
     <section className="welcome">
       <p className="eyebrow">AUTOMAÇÃO DE PROCESSOS</p>
       <h2>Seus processos, em um só fluxo.</h2>
-      <p>O Flow é a camada de automação entre o MOVA Gestão, o MOVA Connect e serviços externos: quando algo acontece, faça outra coisa. Nesta versão você cria e executa fluxos de verdade no navegador, com exemplos locais simulando esses eventos — Gestão e Connect ainda NÃO estão conectados, e tudo fica salvo só neste aparelho.</p>
+      <p>Automação para qualquer negócio — vendas, atendimento, financeiro, operações, marketing e administrativo: quando algo acontece, faça outra coisa. Nesta versão você cria e executa fluxos de verdade no navegador, com templates genéricos simulando os eventos. Nenhum serviço externo está conectado ainda, e tudo fica salvo só neste aparelho. MOVA Gestão e MOVA Connect entram depois como integrações do ecossistema, não como limite do produto.</p>
       <div className="actions">
         <button type="button" className="btn btn-light" onClick={props.onCreate}>Novo fluxo</button>
         <button type="button" className="btn btn-ghost-light" onClick={props.onOpenFlows}>Ver fluxos</button>
@@ -232,12 +232,19 @@ function FlowList(props: {
   onToggleStatus: (w: StoredWorkflow) => void
 }) {
   const [query, setQuery] = useState('')
+  const [category, setCategory] = useState<string>('Todas')
   const filtered = props.workflows.filter((w) =>
-    `${w.name} ${w.description}`.toLowerCase().includes(query.trim().toLowerCase()))
+    (category === 'Todas' || (w.category ?? 'Geral') === category) &&
+    `${w.name} ${w.description} ${w.category ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
   return (<>
     <div className="toolbar">
       <div className="field grow"><label htmlFor="busca-fluxo">Buscar fluxo</label>
-        <input id="busca-fluxo" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nome ou descrição" /></div>
+        <input id="busca-fluxo" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nome, descrição ou área" /></div>
+      <div className="field"><label htmlFor="categoria-fluxo">Área</label>
+        <select id="categoria-fluxo" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="Todas">Todas as áreas</option>
+          {WORKFLOW_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select></div>
       <button type="button" className="btn btn-dark" onClick={props.onCreate}>Novo fluxo</button>
     </div>
     {props.workflows.length === 0 ? (
@@ -245,7 +252,7 @@ function FlowList(props: {
         <p>Crie um fluxo com gatilho manual, valores e condições — sem precisar programar.</p>
         <button type="button" className="btn btn-dark" onClick={props.onCreate}>Criar fluxo</button></div>
     ) : filtered.length === 0 ? (
-      <div className="empty"><p>Nenhum fluxo encontrado para “{query}”.</p></div>
+      <div className="empty"><p>Nenhum fluxo encontrado para essa busca/área.</p></div>
     ) : (
       <div className="flow-grid">{filtered.map((w) => {
         const runs = props.executions.filter((e) => e.workflowId === w.id)
@@ -254,6 +261,7 @@ function FlowList(props: {
           <article className="flow-card" key={w.id}>
             <div className="flow-card-head"><h2>{w.name}</h2>
               <span className={`badge badge-${w.status}`}>{STATUS_LABELS[w.status]}</span></div>
+            <p className="muted small"><span className="badge">{w.category ?? 'Geral'}</span></p>
             <p className="muted">{w.description || 'Sem descrição.'}</p>
             <p className="muted small">{w.steps.length} etapas · {runs.length} execução(ões) · atualizado em {formatDate(w.updatedAt)}</p>
             {issues.length > 0 && <p className="warning" role="alert">Precisa de ajuste: {issues[0]}</p>}
@@ -309,6 +317,11 @@ function FlowEditor(props: {
             <select id="fluxo-status" value={workflow.status}
               onChange={(e) => props.onChange({ status: e.target.value as StoredWorkflow['status'] })}>
               <option value="draft">Rascunho</option><option value="active">Ativo</option><option value="paused">Pausado</option>
+            </select></div>
+          <div className="field"><label htmlFor="fluxo-categoria">Área do negócio</label>
+            <select id="fluxo-categoria" value={workflow.category ?? 'Geral'}
+              onChange={(e) => props.onChange({ category: e.target.value as WorkflowCategory })}>
+              {WORKFLOW_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select></div>
           <div className="field span-2"><label htmlFor="fluxo-descricao">Descrição</label>
             <textarea id="fluxo-descricao" rows={2} value={workflow.description}
@@ -498,20 +511,23 @@ function ExecutionList(props: {
 
 function Integrations() {
   const items = [
-    { name: 'MOVA Gestão', status: 'Não conectado', detail: 'Gestão da marcenaria (orçamentos, financeiro, projetos, estoque, agenda), já em produção para MOVESCOLAR e JCS Móveis. O Flow não duplica o que o Gestão já faz — orçamento aprovado já gera parcelas, agenda, projeto e materiais lá dentro. A integração futura seria por API/webhook: o Gestão avisa eventos como orçamento aprovado ou sem resposta, agendamento criado, estoque mínimo, preço do MDF subindo, conta vencendo e resumo diário — e o Flow orquestra o resto.' },
-    { name: 'MOVA Connect', status: 'Não conectado', detail: 'Contatos, relacionamento e comunicação automatizada por e-mail. A integração futura permitiria ao Flow disparar follow-ups e registrar comunicações pelo Connect, respeitando LGPD e descadastramento. Nada é enviado nesta versão.' },
-    { name: 'MOVA ID (login compartilhado)', status: 'Proposto', detail: 'Identidade única proposta para o ecossistema, com permissões por produto e isolamento de dados entre apps. Ainda não existe no Flow: hoje não há login.' },
-    { name: 'Banco de dados (Neon)', status: 'Não conectado', detail: 'Hoje os fluxos e execuções ficam no localStorage deste navegador. Conectar o Neon exige decidir projeto/branch, custo e aplicar o SQL com RLS — nada disso foi feito ainda.' },
+    { name: 'CRM e vendas', status: 'Planejado', detail: 'Eventos como novo lead, proposta enviada, proposta sem resposta e venda fechada. Qualquer CRM ou planilha de vendas pode virar gatilho no futuro, por API ou webhook — nada conectado nesta versão.' },
+    { name: 'WhatsApp, e-mail e atendimento', status: 'Planejado', detail: 'Follow-ups, confirmações e avisos ao cliente. Nenhuma mensagem é enviada ou recebida nesta versão; envio real exige backend, consentimento, LGPD e descadastramento.' },
+    { name: 'Pagamentos e financeiro', status: 'Planejado', detail: 'Pagamento confirmado, boleto/pix vencendo, cobrança e recibo como gatilhos ou ações. Nenhum provedor de pagamento está conectado.' },
+    { name: 'Agenda, tarefas e formulários', status: 'Planejado', detail: 'Agendamento criado, tarefa vencendo e formulário preenchido (site, landing page ou ferramenta externa) como início de fluxo.' },
+    { name: 'APIs e webhooks genéricos', status: 'Planejado', detail: 'A forma universal de ligar qualquer negócio: um sistema avisa um evento, o Flow aplica a regra e chama outro sistema. O motor atual só executa etapas internas e determinísticas, sem chamar serviços externos nem executar código arbitrário.' },
+    { name: 'MOVA Gestão', status: 'Não conectado', detail: 'Uma das integrações do ecossistema MOVA: gestão para marcenarias, já em produção para MOVESCOLAR e JCS Móveis. O Flow não duplica o que o Gestão já faz por dentro; a integração futura seria por API/webhook, com eventos como orçamento aprovado ou sem resposta, agendamento, estoque mínimo, conta vencendo e resumo diário.' },
+    { name: 'MOVA Connect', status: 'Não conectado', detail: 'Outra integração do ecossistema MOVA: contatos, relacionamento e comunicação automatizada por e-mail. A integração futura permitiria disparar follow-ups e registrar comunicações pelo Connect, respeitando LGPD e descadastramento. Nada é enviado nesta versão.' },
+    { name: 'MOVA ID (login compartilhado)', status: 'Proposto', detail: 'Identidade única proposta para o ecossistema, com permissões por produto e isolamento de dados entre apps e empresas. Ainda não existe no Flow: hoje não há login.' },
+    { name: 'Banco de dados', status: 'Não conectado', detail: 'Hoje fluxos e execuções ficam no localStorage deste navegador. Banco (Neon, Supabase ou outro) exige decidir projeto, custo, isolamento por empresa e aplicar SQL com RLS/autorização revisadas.' },
     { name: 'Login e usuários (auth)', status: 'Não conectado', detail: 'Ainda não há contas nem permissões. Qualquer pessoa com acesso a este navegador vê os dados locais.' },
-    { name: 'WhatsApp, Instagram e e-mail', status: 'Planejado', detail: 'Nenhuma mensagem é enviada ou recebida pelo MOVA Flow nesta versão. Gatilhos externos e ações de envio dependem do backend.' },
-    { name: 'APIs e webhooks', status: 'Planejado', detail: 'O motor atual só executa etapas internas e determinísticas (gatilho manual, valores, condição e finalizar). Não chama serviços externos nem executa código arbitrário.' },
     { name: 'Hospedagem (Cloudflare ou outra)', status: 'Não publicado', detail: 'O código está no GitHub e roda localmente com npm run dev. Publicar exige escolher hospedagem e domínio.' },
   ]
   return (<>
     <section className="welcome">
       <p className="eyebrow">INTEGRAÇÕES</p>
       <h2>Nada conectado ainda — e isso é proposital.</h2>
-      <p>Esta versão funciona 100% no navegador, com eventos simulados, para você testar a orquestração sem risco e sem tocar na produção do Gestão ou do Connect. Abaixo está, sem maquiagem, o que falta conectar e o que cada conexão exige decidir.</p>
+      <p>Esta versão funciona 100% no navegador, com eventos simulados, para qualquer negócio testar a automação sem risco e sem tocar em nenhum sistema em produção. Abaixo está, sem maquiagem, o que falta conectar e o que cada conexão exige decidir.</p>
     </section>
     <div className="flow-grid">
       {items.map((item) => (

@@ -1,20 +1,27 @@
-# MOVA Flow | 0.8.1 — site funcional local
+# MOVA Flow | 0.9.0 — automação para qualquer negócio (site funcional local)
 
-Camada de automação/orquestração do ecossistema MOVA: **quando algo acontece, faça outra coisa**.
-O Flow fica entre o **MOVA Gestão** (gestão da marcenaria: orçamentos, financeiro, projetos,
-estoque, agenda), o **MOVA Connect** (contatos, relacionamento e comunicação automatizada) e
-serviços externos — com gatilhos, condições, etapas e histórico de execuções.
+Automação de processos para **qualquer negócio** — vendas, atendimento, financeiro,
+operações, marketing e administrativo: **quando algo acontece, faça outra coisa**.
+Comércio, serviços, clínicas, escritórios, oficinas, marcenarias, e-commerce ou uma
+empresa de uma pessoa só: se existe uma rotina repetida com regra clara, ela pode virar fluxo.
+
+O Flow orquestra eventos entre as ferramentas que a empresa já usa (CRM, WhatsApp, e-mail,
+pagamentos, agenda, formulários, APIs/webhooks). Dentro do ecossistema MOVA, **MOVA Gestão**
+(gestão para marcenarias, em produção) e **MOVA Connect** (contatos e comunicação) entram como
+integrações — são um ponto de partida, não o limite do produto.
 
 > **Estado atual, sem maquiagem:** esta versão funciona 100% no navegador, com dados salvos no
-> `localStorage` deste aparelho. Gestão, Connect, banco de dados, login (MOVA ID) e hospedagem
-> ainda **não** estão conectados. Os fluxos de exemplo simulam eventos dos outros produtos;
-> nenhuma mensagem é enviada e nenhum dado de produção é tocado.
+> `localStorage` deste aparelho. Nenhum serviço externo, banco de dados, login (MOVA ID) ou
+> hospedagem está conectado. Os templates simulam eventos; nenhuma mensagem é enviada e nenhum
+> dado de produção é tocado.
 
 ## O que já funciona no navegador
 
 - **Visão geral** — contadores de fluxos (ativos/total) e execuções (sucesso/falha), últimos
   fluxos e últimas execuções, a partir dos dados locais.
-- **Fluxos** — listar, buscar, criar, editar (nome, descrição, situação, entrada de exemplo e
+- **Fluxos** — listar, buscar, filtrar por área do negócio (Vendas, Atendimento, Financeiro,
+  Operações, Marketing, Administrativo, Geral), criar, editar (nome, descrição, área, situação,
+  entrada de exemplo e
   etapas), duplicar, excluir com confirmação, ativar/pausar. Editor de etapas com gatilho
   manual, definir valores, condição (se/senão, com valores para cada ramo) e finalizar;
   reordenar e remover etapas; validação do editor + validador do motor, com erros em linguagem
@@ -23,17 +30,21 @@ serviços externos — com gatilhos, condições, etapas e histórico de execuç
   são reconhecidos), execução real pelo motor local e resultado etapa por etapa.
 - **Execuções** — histórico persistido localmente (até 200), detalhe com status, duração,
   etapas executadas, entrada, variáveis finais e erro; limpar histórico.
-- **Integrações** — tela honesta do que está planejado/não conectado (Gestão, Connect, MOVA ID,
-  Neon, auth, WhatsApp/Instagram/e-mail, APIs/webhooks, hospedagem) e do que cada conexão exige.
-- **Exemplos iniciais** (só na primeira abertura, editáveis e excluíveis):
-  orçamento aprovado no Gestão → follow-up no Connect; lead no Connect → tarefa/orçamento no
-  Gestão; prazo vencendo no Gestão → alerta ao cliente; estoque mínimo/preço do MDF → alerta de
-  compras; resumo diário com contas vencendo e orçamentos sem resposta. São demonstrações locais
-  com eventos simulados, sem conexão real com Gestão ou Connect.
+- **Integrações** — tela honesta do que está planejado/não conectado: CRM e vendas,
+  WhatsApp/e-mail/atendimento, pagamentos e financeiro, agenda/tarefas/formulários, APIs e
+  webhooks genéricos, MOVA Gestão, MOVA Connect, MOVA ID, banco de dados, login e hospedagem —
+  e o que cada conexão exige decidir.
+- **Templates iniciais genéricos** (só na primeira abertura, editáveis e excluíveis, agrupados
+  por área): [Vendas] novo lead → qualificação e follow-up; [Vendas] proposta sem resposta →
+  lembrete; [Financeiro] pagamento confirmado → confirmação e próxima tarefa; [Operações]
+  pedido aprovado → operação e aviso ao cliente; [Marketing] cliente inativo/aniversário →
+  reativação; [Administrativo] tarefa ou prazo vencendo → alerta. São demonstrações locais com
+  eventos simulados, sem conexão real com nenhum sistema.
 
-O Flow **não duplica** o que os outros produtos já fazem: no Gestão, orçamento aprovado já gera
-parcelas, agenda, projeto e lista de materiais; no Connect, a automação de e-mail é dele. O papel
-do Flow é orquestrar eventos **entre** produtos e serviços.
+O Flow **não substitui** as ferramentas da empresa nem duplica o que elas já fazem por dentro
+(por exemplo, no MOVA Gestão orçamento aprovado já gera parcelas, agenda, projeto e materiais;
+no MOVA Connect, a automação de e-mail é dele). O papel do Flow é orquestrar eventos **entre**
+sistemas, equipes e canais, com regra visível e histórico de cada execução.
 
 ## Executar localmente
 
@@ -83,10 +94,11 @@ Nada disto foi feito nesta versão, de propósito:
    outros produtos; aplicar SQL somente com RLS e políticas de autorização revisadas
    (`docs/SECURITY_REVIEW_GATE.md`, `docs/BRANCH_SETUP_CHECKLIST.md`).
 2. **MOVA ID / auth** — login compartilhado proposto, permissões por produto e isolamento de dados.
-3. **APIs de integração** — como Gestão e Connect avisam eventos (webhook/API), autenticação
-   entre produtos, idempotência e registro de execuções no servidor.
-4. **Envio real** — e-mail/WhatsApp pelo Connect, com LGPD e descadastramento; automação de envio
-   do Connect ainda não validada em produção.
+3. **APIs de integração** — como cada sistema (CRM, pagamentos, agenda, formulários, Gestão,
+   Connect) avisa eventos por webhook/API, autenticação entre serviços, idempotência e registro
+   de execuções no servidor.
+4. **Envio real** — e-mail/WhatsApp com provedor definido, consentimento, LGPD e descadastramento;
+   se o canal for o MOVA Connect, a automação de envio dele ainda precisa ser validada em produção.
 5. **Hospedagem e domínio** — Cloudflare Pages ou outra; publicar só após testar, sem custo pago
    sem aprovação.
 
