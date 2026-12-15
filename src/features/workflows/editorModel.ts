@@ -350,5 +350,47 @@ export function seedWorkflows(): StoredWorkflow[] {
         seedStep('finish', 'Alerta preparado (não enviado)'),
       ],
     },
+    {
+      ...base,
+      id: newId('fluxo'),
+      name: 'Estoque mínimo / preço do MDF subiu → alerta de compras',
+      description:
+        'Demonstração local, sem conexão real: o MOVA Gestão avisaria estoque no mínimo ou alta no preço do MDF, e o Flow prepararia o alerta de compras com a prioridade.',
+      sampleInputText: 'origem = mova_gestao\nevento = estoque_minimo\nmaterial = MDF branco 15mm\nestoque_atual = 2\nestoque_minimo = 5',
+      steps: [
+        seedStep('manual_trigger', 'Evento: estoque/preço (simulado)'),
+        seedStep('condition', 'Estoque abaixo do mínimo?', {
+          path: 'estoque_atual',
+          operator: 'lt',
+          valueText: '5',
+          trueValuesText: 'prioridade = alta\nacao = cotar material hoje e conferir preco do MDF',
+          falseValuesText: 'prioridade = normal\nacao = acompanhar preco na proxima compra',
+        }),
+        seedStep('finish', 'Alerta de compras preparado (não enviado)'),
+      ],
+    },
+    {
+      ...base,
+      status: 'paused',
+      id: newId('fluxo'),
+      name: 'Resumo diário: contas vencendo e orçamentos sem resposta',
+      description:
+        'Demonstração local e pausada, sem conexão real: todo dia o Flow montaria o resumo (serviços, contas vencendo, material para comprar, orçamentos sem resposta) para envio pelo canal que o João escolher.',
+      sampleInputText: 'origem = mova_gestao\nevento = resumo_diario\ncontas_vencendo = 2\norcamentos_sem_resposta = 3',
+      steps: [
+        seedStep('manual_trigger', 'Evento: resumo diário (simulado)'),
+        seedStep('condition', 'Tem orçamento sem resposta?', {
+          path: 'orcamentos_sem_resposta',
+          operator: 'gt',
+          valueText: '0',
+          trueValuesText: 'destaque = cobrar retorno dos orcamentos\nacao_connect = preparar follow-up aos clientes',
+          falseValuesText: 'destaque = nenhum orcamento parado\nacao_connect = nenhuma por enquanto',
+        }),
+        seedStep('set_values', 'Montar resumo', {
+          valuesText: 'resumo = servicos do dia, contas vencendo, material para comprar e orcamentos sem resposta',
+        }),
+        seedStep('finish', 'Resumo preparado (não enviado)'),
+      ],
+    },
   ]
 }

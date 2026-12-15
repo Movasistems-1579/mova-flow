@@ -158,7 +158,7 @@ export function AppShell() {
               }
             }} />
         )}
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.8.0 · DADOS LOCAIS NESTE NAVEGADOR</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.8.1 · DADOS LOCAIS NESTE NAVEGADOR</footer>
       </section>
     </main>
   )
@@ -498,7 +498,7 @@ function ExecutionList(props: {
 
 function Integrations() {
   const items = [
-    { name: 'MOVA Gestão', status: 'Não conectado', detail: 'Gestão da marcenaria (orçamentos, financeiro, projetos, estoque, agenda), já em produção para MOVESCOLAR e JCS Móveis. O Flow não duplica o que o Gestão já faz — orçamento aprovado já gera parcelas, agenda, projeto e materiais lá dentro. A integração futura seria por API/webhook: o Gestão avisa o evento, o Flow orquestra o resto.' },
+    { name: 'MOVA Gestão', status: 'Não conectado', detail: 'Gestão da marcenaria (orçamentos, financeiro, projetos, estoque, agenda), já em produção para MOVESCOLAR e JCS Móveis. O Flow não duplica o que o Gestão já faz — orçamento aprovado já gera parcelas, agenda, projeto e materiais lá dentro. A integração futura seria por API/webhook: o Gestão avisa eventos como orçamento aprovado ou sem resposta, agendamento criado, estoque mínimo, preço do MDF subindo, conta vencendo e resumo diário — e o Flow orquestra o resto.' },
     { name: 'MOVA Connect', status: 'Não conectado', detail: 'Contatos, relacionamento e comunicação automatizada por e-mail. A integração futura permitiria ao Flow disparar follow-ups e registrar comunicações pelo Connect, respeitando LGPD e descadastramento. Nada é enviado nesta versão.' },
     { name: 'MOVA ID (login compartilhado)', status: 'Proposto', detail: 'Identidade única proposta para o ecossistema, com permissões por produto e isolamento de dados entre apps. Ainda não existe no Flow: hoje não há login.' },
     { name: 'Banco de dados (Neon)', status: 'Não conectado', detail: 'Hoje os fluxos e execuções ficam no localStorage deste navegador. Conectar o Neon exige decidir projeto/branch, custo e aplicar o SQL com RLS — nada disso foi feito ainda.' },

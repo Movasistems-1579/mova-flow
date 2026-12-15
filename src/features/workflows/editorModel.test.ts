@@ -22,7 +22,7 @@ describe('editorModel', () => {
 
   it('fluxos de exemplo são válidos e o ramo da condição é seguido', async () => {
     const seeds = seedWorkflows()
-    expect(seeds).toHaveLength(3)
+    expect(seeds).toHaveLength(5)
     for (const seed of seeds) {
       expect(editorIssues(seed)).toEqual([])
       expect(validateWorkflow(toDefinition(seed))).toEqual([])

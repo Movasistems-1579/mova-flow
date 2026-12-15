@@ -1,4 +1,4 @@
-# MOVA Flow | 0.8.0 — site funcional local
+# MOVA Flow | 0.8.1 — site funcional local
 
 Camada de automação/orquestração do ecossistema MOVA: **quando algo acontece, faça outra coisa**.
 O Flow fica entre o **MOVA Gestão** (gestão da marcenaria: orçamentos, financeiro, projetos,
@@ -27,7 +27,9 @@ serviços externos — com gatilhos, condições, etapas e histórico de execuç
   Neon, auth, WhatsApp/Instagram/e-mail, APIs/webhooks, hospedagem) e do que cada conexão exige.
 - **Exemplos iniciais** (só na primeira abertura, editáveis e excluíveis):
   orçamento aprovado no Gestão → follow-up no Connect; lead no Connect → tarefa/orçamento no
-  Gestão; prazo vencendo no Gestão → alerta ao cliente. São demonstrações locais, sem conexão real.
+  Gestão; prazo vencendo no Gestão → alerta ao cliente; estoque mínimo/preço do MDF → alerta de
+  compras; resumo diário com contas vencendo e orçamentos sem resposta. São demonstrações locais
+  com eventos simulados, sem conexão real com Gestão ou Connect.
 
 O Flow **não duplica** o que os outros produtos já fazem: no Gestão, orçamento aprovado já gera
 parcelas, agenda, projeto e lista de materiais; no Connect, a automação de e-mail é dele. O papel
