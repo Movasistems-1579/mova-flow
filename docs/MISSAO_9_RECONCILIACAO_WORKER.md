@@ -43,3 +43,19 @@ O campo `status: "no_ar"` retornado pelo health é uma constante literal no cód
 2. Escrever uma matriz de divergências entre produção, código e documentação.
 3. Propor a correção mínima e testes isolados.
 4. Não criar PR, merge, deploy, migration ou alteração de produção sem autorização específica posterior.
+
+
+## Achados adicionais da leitura do código versionado
+
+11. **Desvio importante no fluxo de teste:** em `worker/src/index.js`, `attemptDelivery()` encerra imediatamente quando `action.test` é verdadeiro e grava `aguardando_destino`, com a mensagem de que não houve entrega. Nesse código 0.14.0, eventos de teste não são encaminhados para `DEV_DESTINATION_URL_*`. Isso contradiz a descrição 0.15.1 no README/TOML, que diz que testes podem ser entregues aos destinos DEV. Como o código versionado é antigo em relação ao Worker publicado, não concluir que produção tem o mesmo comportamento; é uma divergência que precisa ser confirmada no script publicado.
+12. **Service bindings não reconciliados no código:** o trecho versionado de `attemptDelivery()` só usa `CONNECT_SERVICE`, e apenas quando o host é exatamente `mova-connect.jotav031501.workers.dev`. Não há uso visível de `CONNECT_DEV_SERVICE` nem `GESTAO_DEV_SERVICE` nesse trecho. Mais uma vez, isso caracteriza o código do repositório 0.14.0, não prova o comportamento do Worker 0.15.1.
+13. **Configuração de destino não corresponde ao TOML documentado:** `destinationConfig()` no código 0.14.0 lê URLs e segredos cifrados das chaves `destination_url_<destino>` e `destination_secret_<destino>` no D1. O TOML/README 0.15.1 descreve variáveis e secrets de ambiente `PROD_DESTINATION_URL_*` e `DEV_DESTINATION_URL_*`. Não é seguro inferir precedência nem equivalência entre os dois mecanismos sem o código publicado.
+14. **`status: "no_ar"` não é evidência de falha de conectividade:** a string é um literal retornado pelo código versionado no objeto de health. A resposta HTTP 200 e `ok: true` indicam que o endpoint respondeu, mas não provam o sucesso de cada integração.
+
+## Risco e decisão
+
+A divergência não é apenas cosmética de número de versão. O código versionado descreve comportamento de entrega, destino e service binding que difere do contrato documentado para 0.15.1. **Bloqueio mantido: não fazer deploy/redeploy a partir da branch ou do TOML atual.** A correção segura agora é coletar o script publicado e suas configurações read-only, depois portar a implementação correta para uma branch de correção e executar testes locais. Sem acesso de leitura autenticado à API Cloudflare, não há como afirmar que o código publicado foi corrigido nem produzir um rollback confiável.
+
+## Bloqueio operacional restante
+
+O token Cloudflare de leitura ainda não foi disponibilizado por canal seguro. Não foi solicitado nem aceito token em texto no chat. O arquivo temporário citado na tentativa de limpeza não existia no host; portanto, não há evidência de que tenha havido token armazenado ali. A revogação do token, se já criado no painel Cloudflare, precisa ser confirmada pelo proprietário no painel.
