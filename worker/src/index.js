@@ -3,7 +3,7 @@
 // regras, grava evento + ação na caixa de saída e entrega quando há destino
 // configurado. Sem destino, a ação fica aguardando — nunca finge envio.
 
-export const VERSION = '0.14.0'
+export const VERSION = '0.16.0'
 const MAX_BODY = 64 * 1024
 const ALLOWED_ORIGINS = new Set([
   'https://mova-flow.pages.dev',
@@ -51,7 +51,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS events (
-    id TEXT PRIMARY KEY, external_id TEXT NOT NULL UNIQUE, workspace_id TEXT NOT NULL,
+    id TEXT PRIMARY KEY, external_id TEXT NOT NULL, workspace_id TEXT NOT NULL,
     type TEXT NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL,
     payload_json TEXT NOT NULL, result_json TEXT, reason TEXT,
     rule_id TEXT, action_id TEXT, destination TEXT,
@@ -61,36 +61,58 @@ const SCHEMA = [
     workspace_id TEXT NOT NULL, caused_by TEXT, rule_id TEXT, data_json TEXT NOT NULL,
     status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 5,
     next_attempt_at TEXT, last_error TEXT, result_json TEXT,
-    test INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+    test INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    idempotency_key TEXT, claim_token TEXT, claim_expires_at TEXT)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_events_workspace_external ON events(workspace_id, external_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_outbox_idempotency ON outbox(idempotency_key)`,
   `CREATE INDEX IF NOT EXISTS idx_events_received ON events(received_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_outbox_due ON outbox(status, next_attempt_at)`,
 ]
 
 const rate = new Map()
+// Rate-limit em memória por isolate: barreira barata contra abuso, NÃO é
+// limite distribuído. Antes de escalar/multi-tenant, usar o rate limiting
+// da Cloudflare ou Durable Object (decisão de custo/autorização à parte).
 function rateLimited(request, bucket, limit) {
   const ip = request.headers.get('cf-connecting-ip') || 'local'
-  const key = `${bucket}:${ip}:${Math.floor(Date.now() / 60000)}`
+  const minute = Math.floor(Date.now() / 60000)
+  const key = `${bucket}:${ip}:${minute}`
   const count = (rate.get(key) || 0) + 1
   rate.set(key, count)
-  if (rate.size > 5000) rate.clear()
+  if (rate.size > 5000) {
+    for (const k of rate.keys()) if (!k.endsWith(`:${minute}`)) rate.delete(k)
+    if (rate.size > 10000) rate.clear()
+  }
   return count > limit
+}
+function tooMany(request) {
+  return json(request, { ok: false, error: 'Muitas requisições. Tente de novo em 1 minuto.' }, 429, { 'retry-after': '60' })
+}
+// Log estruturado SEM segredo, payload, contato ou cabeçalho: só rota,
+// status e código. Nunca logar corpo, assinatura ou chave.
+export function logEvent(code, fields = {}) {
+  console.log(JSON.stringify({ service: 'mova-flow-bridge', code, ...fields }))
 }
 
 function corsHeaders(request) {
   const origin = request.headers.get('origin') || ''
-  const allowed = ALLOWED_ORIGINS.has(origin) ? origin : 'https://mova-flow.pages.dev'
+  if (!ALLOWED_ORIGINS.has(origin)) return { vary: 'origin' }
   return {
-    'access-control-allow-origin': allowed,
+    'access-control-allow-origin': origin,
     'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
     'access-control-allow-headers': 'content-type,authorization,x-mova-signature,x-mova-timestamp,x-mova-test',
     'access-control-max-age': '86400',
     vary: 'origin',
   }
 }
-function json(request, body, status = 200) {
+function json(request, body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...corsHeaders(request) },
+    headers: {
+      'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+      ...corsHeaders(request), ...extraHeaders,
+    },
   })
 }
 const nowIso = () => new Date().toISOString()
@@ -133,17 +155,81 @@ export function evaluateCondition(payload, rule) {
     default: return false
   }
 }
+
+export const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/
+export function allowedWorkspaces(env) {
+  return String(env?.BRIDGE_ALLOWED_WORKSPACES || '').split(',').map((w) => w.trim()).filter(Boolean)
+}
+// Sem BRIDGE_ALLOWED_WORKSPACES configurado, mantém compatibilidade com a
+// instalação atual (single-tenant). Configurar a lista é obrigatório antes
+// de qualquer uso multi-empresa/redeploy — ver docs de finalização.
+export function isWorkspaceAllowed(env, workspaceId) {
+  const list = allowedWorkspaces(env)
+  return list.length === 0 || list.includes(workspaceId)
+}
+
+const LEGAL_BASES = new Set([
+  'consentimento', 'execucao_de_contrato', 'execucao_contrato',
+  'legitimo_interesse', 'obrigacao_legal', 'exercicio_regular_de_direitos',
+  'protecao_da_vida', 'tutela_da_saude', 'protecao_do_credito',
+])
+export function normalizeLegalBasis(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().trim().replace(/[\s-]+/g, '_')
+}
+// Comunicação só com consentimento OU base legal conhecida + finalidade
+// declarada. Base vazia/inventada não passa (antes qualquer string passava).
+export function hasCommunicationBasis(data) {
+  if (!isRecord(data)) return false
+  if (data.consentimento === true) return true
+  const finalidade = typeof data.finalidade === 'string' ? data.finalidade.trim() : ''
+  return LEGAL_BASES.has(normalizeLegalBasis(data.base_legal)) && finalidade.length >= 3 && finalidade.length <= 160
+}
+
+// Minimização: só campos operacionais conhecidos atravessam/gravam.
+// Contato, endereço e documento nunca entram no payload da ponte — quem
+// resolve destinatário é o produto dono do contato (Connect/Gestão).
+const PAYLOAD_ALLOWLIST = new Set([
+  'cliente', 'nome', 'empresa', 'orcamento', 'orcamento_id', 'titulo', 'valor',
+  'canal', 'modelo', 'prioridade', 'origem', 'interesse', 'tipo', 'tipo_data',
+  'dias_sem_resposta', 'responsavel', 'motivo', 'forma_pagamento', 'prazo',
+  'aprovacao_parcial', 'data', 'horario', 'servico', 'produto', 'estoque',
+  'quantidade', 'minimo', 'agenda_id', 'pagamento_id', 'status', 'registro',
+  'consentimento', 'base_legal', 'finalidade', 'test', 'simulated',
+])
+export function minimizePayload(data) {
+  const out = {}
+  if (!isRecord(data)) return out
+  for (const [key, value] of Object.entries(data)) {
+    if (!PAYLOAD_ALLOWLIST.has(key)) continue
+    if (typeof value === 'string') out[key] = value.slice(0, 500)
+    else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
+    else if (typeof value === 'boolean' || value === null) out[key] = value
+  }
+  return out
+}
+
+export function retentionDays(env, test = false) {
+  const raw = test ? env?.BRIDGE_TEST_RETENTION_DAYS : env?.BRIDGE_RETENTION_DAYS
+  const fallback = test ? 7 : 90
+  if (raw === undefined || raw === '') return fallback
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n < 0) return fallback
+  if (n === 0) return 0 // 0 = retenção desligada, decisão explícita do dono
+  return Math.min(3650, Math.max(1, Math.floor(n)))
+}
+
 export function validateEnvelope(input, expectedSource) {
   const errors = []
   if (!isRecord(input)) return { ok: false, errors: ['Envelope precisa ser um objeto JSON.'] }
   if (input.version !== 1) errors.push(`Versão do envelope não suportada: ${String(input.version)} (esperado 1).`)
-  if (typeof input.id !== 'string' || !input.id.trim()) errors.push('Envelope sem id do evento (idempotência obrigatória).')
+  if (typeof input.id !== 'string' || !input.id.trim() || input.id.trim().length > 200) errors.push('Envelope sem id válido do evento (idempotência obrigatória, até 200 caracteres).')
   const source = EVENT_SOURCE[input.type]
   if (!source) errors.push(`Tipo de evento fora do catálogo da ponte: ${String(input.type)}.`)
   if (!['gestao', 'connect', 'generic'].includes(input.source)) errors.push(`Origem inválida: ${String(input.source)}.`)
   else if (source && source !== input.source) errors.push(`Origem ${input.source} não combina com o evento ${input.type}, que é do ${source}.`)
   if (expectedSource && input.source !== expectedSource) errors.push(`Este endereço só aceita eventos de ${expectedSource}.`)
-  if (typeof input.workspaceId !== 'string' || !input.workspaceId.trim()) errors.push('Envelope sem workspaceId.')
+  if (typeof input.workspaceId !== 'string' || !WORKSPACE_ID_RE.test(input.workspaceId.trim())) errors.push('Envelope com workspaceId inválido (2-64 caracteres: letras, números, ponto, hífen ou underline).')
   if (typeof input.occurredAt !== 'string' || Number.isNaN(Date.parse(input.occurredAt))) errors.push('Envelope com occurredAt inválido (ISO 8601).')
   if (!isRecord(input.data)) errors.push('Envelope sem data (objeto).')
   if (errors.length) return { ok: false, errors }
@@ -192,13 +278,49 @@ async function decryptSecret(env, stored) {
   return new TextDecoder().decode(plain)
 }
 
+let schemaReadyFor = null
 async function ensureSchema(env) {
+  if (schemaReadyFor === env.DB) return
   await env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql)))
+  // Colunas aditivas para D1 já existente (produção): sem apagar/alterar dado.
+  for (const sql of [
+    'ALTER TABLE outbox ADD COLUMN idempotency_key TEXT',
+    'ALTER TABLE outbox ADD COLUMN claim_token TEXT',
+    'ALTER TABLE outbox ADD COLUMN claim_expires_at TEXT',
+  ]) {
+    try { await env.DB.prepare(sql).run() } catch { /* coluna já existe */ }
+  }
+  for (const sql of [
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_events_workspace_external ON events(workspace_id, external_id)',
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_outbox_idempotency ON outbox(idempotency_key)',
+  ]) {
+    try { await env.DB.prepare(sql).run() } catch { /* índice já existe/legado mais estrito */ }
+  }
   const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM rules').first()
   if (!count || count.n === 0) {
     const now = nowIso()
     await env.DB.batch(DEFAULT_RULES.map((r) => env.DB.prepare('INSERT OR IGNORE INTO rules (id,json,updated_at) VALUES (?,?,?)').bind(r.id, JSON.stringify(r), now)))
   }
+  schemaReadyFor = env.DB
+}
+
+// Retenção configurável: apaga só registros terminais/teste vencidos.
+// Nunca apaga pendente/entregando/aguardando — fila viva é preservada.
+export async function purgeExpired(env, now = new Date()) {
+  const cut = (days) => new Date(now.getTime() - days * 86400000).toISOString()
+  let deletedEvents = 0; let deletedOutbox = 0
+  const testDays = retentionDays(env, true)
+  const days = retentionDays(env, false)
+  if (testDays > 0) {
+    deletedOutbox += (await env.DB.prepare("DELETE FROM outbox WHERE test=1 AND status IN ('confirmada','falhou','aguardando_destino') AND updated_at<?").bind(cut(testDays)).run()).meta?.changes || 0
+    deletedEvents += (await env.DB.prepare('DELETE FROM events WHERE test=1 AND received_at<?').bind(cut(testDays)).run()).meta?.changes || 0
+  }
+  if (days > 0) {
+    deletedOutbox += (await env.DB.prepare("DELETE FROM outbox WHERE test=0 AND status IN ('confirmada','falhou') AND updated_at<?").bind(cut(days)).run()).meta?.changes || 0
+    deletedEvents += (await env.DB.prepare("DELETE FROM events WHERE test=0 AND status IN ('executado','ignorado','bloqueado_sem_consentimento','rejeitado') AND received_at<?").bind(cut(days)).run()).meta?.changes || 0
+  }
+  if (deletedEvents || deletedOutbox) logEvent('retention_purge', { deletedEvents, deletedOutbox })
+  return { deletedEvents, deletedOutbox, retentionDays: days, testRetentionDays: testDays }
 }
 async function getSetting(env, key) {
   const row = await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first()
@@ -235,30 +357,84 @@ export function computeBackoffMs(attempt) {
   return Math.min(5000 * 3 ** Math.max(0, attempt - 1), 5 * 60_000)
 }
 
-async function destinationConfig(env, destination) {
+// Separação estrita dev x produção:
+// - ação de teste (simulated/test) só entrega ao destino DEV de bindings;
+// - ação real entrega ao destino de produção configurado pela tela (D1) ou,
+//   sem ele, ao fallback PROD de bindings/secrets do próprio Worker (deploy
+//   aprovado pelo dono da conta, sem exigir a chave do navegador).
+// Ação real nunca cai no destino dev, e teste nunca cai em produção.
+export async function destinationConfig(env, destination, { test = false } = {}) {
+  const suffix = destination.toUpperCase()
+  if (test) {
+    const devUrl = env[`DEV_DESTINATION_URL_${suffix}`] || ''
+    return {
+      url: String(devUrl).replace(/\/$/, ''),
+      secret: env[`DEV_DESTINATION_SECRET_${suffix}`] || '',
+      dev: Boolean(devUrl),
+      production: false,
+    }
+  }
   const url = (await getSetting(env, `destination_url_${destination}`)) || ''
-  const encrypted = await getSetting(env, `destination_secret_${destination}`)
-  return { url: url.replace(/\/$/, ''), secret: encrypted ? await decryptSecret(env, encrypted) : '' }
+  if (url) {
+    const encrypted = await getSetting(env, `destination_secret_${destination}`)
+    return {
+      url: url.replace(/\/$/, ''),
+      secret: encrypted ? await decryptSecret(env, encrypted) : '',
+      dev: false,
+      production: true,
+    }
+  }
+  const prodUrl = env[`PROD_DESTINATION_URL_${suffix}`] || ''
+  return {
+    url: String(prodUrl).replace(/\/$/, ''),
+    secret: env[`PROD_DESTINATION_SECRET_${suffix}`] || '',
+    dev: false,
+    production: Boolean(prodUrl),
+  }
+}
+export async function webhookSecrets(env, source) {
+  const encrypted = await getSetting(env, `webhook_secret_${source}`)
+  const suffix = source.toUpperCase()
+  return {
+    screen: encrypted ? await decryptSecret(env, encrypted) : '',
+    prod: env[`PROD_WEBHOOK_SECRET_${suffix}`] || '',
+    dev: env[`DEV_WEBHOOK_SECRET_${suffix}`] || '',
+  }
+}
+export async function webhookSecret(env, source) {
+  const secrets = await webhookSecrets(env, source)
+  return secrets.screen || secrets.prod || secrets.dev
 }
 
 export async function attemptDelivery(env, action, fetchFn = fetch) {
-  const now = nowIso()
-  if (action.test) {
-    await env.DB.prepare("UPDATE outbox SET status='aguardando_destino',last_error=?,updated_at=? WHERE id=?")
-      .bind('Evento de teste: ação registrada, sem entrega a destino real.', now, action.id).run()
-    return 'aguardando_destino'
+  // Claim atômico: só quem grava o token entrega. Dois crons/retrys ao mesmo
+  // tempo não duplicam a entrega; claim vencido (processo morreu) libera.
+  const claimToken = uid('claim')
+  const claimNow = nowIso()
+  const claimExpires = new Date(Date.now() + 60000).toISOString()
+  const claimed = await env.DB.prepare(
+    `UPDATE outbox SET status='entregando',claim_token=?,claim_expires_at=?,updated_at=?
+     WHERE id=? AND (status IN ('pendente','aguardando_retry','aguardando_destino')
+       OR (status='entregando' AND claim_expires_at IS NOT NULL AND claim_expires_at<=?))`,
+  ).bind(claimToken, claimExpires, claimNow, action.id, claimNow).run()
+  if (!claimed.meta?.changes) return 'em_entrega'
+  const finish = async (sql, ...params) => {
+    await env.DB.prepare(`${sql} WHERE id=? AND claim_token=?`).bind(...params, action.id, claimToken).run()
   }
-  const { url, secret } = await destinationConfig(env, action.destination)
-  if (!url) {
-    await env.DB.prepare("UPDATE outbox SET status='aguardando_destino',last_error=?,updated_at=? WHERE id=?")
-      .bind('Destino ainda não configurado: ação aguardando, nada foi enviado.', now, action.id).run()
+  const now = nowIso()
+  const { url, secret, dev } = await destinationConfig(env, action.destination, { test: Boolean(action.test) })
+  if ((action.test && !dev) || !url) {
+    await finish("UPDATE outbox SET status='aguardando_destino',claim_token=NULL,claim_expires_at=NULL,last_error=?,updated_at=?",
+      action.test && !dev
+        ? 'Evento de teste: ação registrada, sem entrega a destino real (só destino dev recebe teste).'
+        : 'Destino ainda não configurado: ação aguardando, nada foi enviado.', now)
     return 'aguardando_destino'
   }
   const attempts = action.attempts + 1
   const body = JSON.stringify({
     id: action.id, type: action.action_id, workspaceId: action.workspace_id,
     causedByEventId: action.caused_by, ruleId: action.rule_id,
-    data: JSON.parse(action.data_json), simulated: false,
+    data: JSON.parse(action.data_json), simulated: Boolean(action.test), test: Boolean(action.test),
   })
   const headers = { 'content-type': 'application/json' }
   if (secret) {
@@ -267,44 +443,51 @@ export async function attemptDelivery(env, action, fetchFn = fetch) {
     headers['x-mova-signature'] = await signPayload(secret, ts, body)
   }
   try {
-    // Worker -> Worker no mesmo workers.dev não vai por fetch público (404);
-    // para o MOVA Connect usamos service binding quando disponível.
-    const useServiceBinding = action.destination === 'connect' && env.CONNECT_SERVICE &&
-      new URL(url).hostname === 'mova-connect.jotav031501.workers.dev'
-    const response = useServiceBinding
-      ? await env.CONNECT_SERVICE.fetch(`${url}/bridge/actions`, { method: 'POST', headers, body })
+    const host = new URL(url).hostname
+    const serviceBinding =
+      host === 'mova-connect.jotav031501.workers.dev' ? env.CONNECT_SERVICE
+      : host === 'mova-connect-bridge-dev.jotav031501.workers.dev' ? env.CONNECT_DEV_SERVICE
+      : host === 'mova-gestao-bridge-dev.jotav031501.workers.dev' ? env.GESTAO_DEV_SERVICE
+      : null
+    const response = serviceBinding
+      ? await serviceBinding.fetch(`${url}/bridge/actions`, { method: 'POST', headers, body })
       : await fetchFn(`${url}/bridge/actions`, { method: 'POST', headers, body, signal: AbortSignal.timeout(10000) })
-    const text = (await response.text()).slice(0, 2000)
+    await response.text().catch(() => '')
     if (response.ok) {
-      await env.DB.prepare("UPDATE outbox SET status='confirmada',attempts=?,next_attempt_at=NULL,last_error=NULL,result_json=?,updated_at=? WHERE id=?")
-        .bind(attempts, JSON.stringify({ httpStatus: response.status, response: text }), nowIso(), action.id).run()
+      // Só o status HTTP fica gravado — corpo da resposta pode conter dado
+      // pessoal e não é necessário para auditar a entrega.
+      await finish("UPDATE outbox SET status='confirmada',attempts=?,next_attempt_at=NULL,last_error=NULL,result_json=?,claim_token=NULL,claim_expires_at=NULL,updated_at=?",
+        attempts, JSON.stringify({ httpStatus: response.status }), nowIso())
+      logEvent('delivery_confirmed', { destination: action.destination, test: Boolean(action.test) })
       return 'confirmada'
     }
     const permanent = [400, 401, 403, 422].includes(response.status)
     const failed = permanent || attempts >= action.max_attempts
-    await env.DB.prepare('UPDATE outbox SET status=?,attempts=?,next_attempt_at=?,last_error=?,updated_at=? WHERE id=?')
-      .bind(failed ? 'falhou' : 'aguardando_retry', attempts,
-        failed ? null : new Date(Date.now() + computeBackoffMs(attempts)).toISOString(),
-        `Destino respondeu HTTP ${response.status}.`, nowIso(), action.id).run()
+    await finish('UPDATE outbox SET status=?,attempts=?,next_attempt_at=?,last_error=?,claim_token=NULL,claim_expires_at=NULL,updated_at=?',
+      failed ? 'falhou' : 'aguardando_retry', attempts,
+      failed ? null : new Date(Date.now() + computeBackoffMs(attempts)).toISOString(),
+      `Destino respondeu HTTP ${response.status}.`, nowIso())
+    logEvent('delivery_failed', { destination: action.destination, httpStatus: response.status, test: Boolean(action.test) })
     return failed ? 'falhou' : 'aguardando_retry'
-  } catch (error) {
+  } catch {
     const failed = attempts >= action.max_attempts
-    await env.DB.prepare('UPDATE outbox SET status=?,attempts=?,next_attempt_at=?,last_error=?,updated_at=? WHERE id=?')
-      .bind(failed ? 'falhou' : 'aguardando_retry', attempts,
-        failed ? null : new Date(Date.now() + computeBackoffMs(attempts)).toISOString(),
-        error instanceof Error ? error.message : 'Falha de rede.', nowIso(), action.id).run()
+    await finish('UPDATE outbox SET status=?,attempts=?,next_attempt_at=?,last_error=?,claim_token=NULL,claim_expires_at=NULL,updated_at=?',
+      failed ? 'falhou' : 'aguardando_retry', attempts,
+      failed ? null : new Date(Date.now() + computeBackoffMs(attempts)).toISOString(),
+      'Falha de rede ao entregar ao destino.', nowIso())
+    logEvent('delivery_network_error', { destination: action.destination, test: Boolean(action.test) })
     return failed ? 'falhou' : 'aguardando_retry'
   }
 }
 
 async function processDue(env) {
   const { results } = await env.DB.prepare(
-    "SELECT * FROM outbox WHERE test=0 AND status IN ('pendente','aguardando_retry','aguardando_destino') AND (next_attempt_at IS NULL OR next_attempt_at<=?) ORDER BY created_at LIMIT 50",
-  ).bind(nowIso()).all()
+    "SELECT * FROM outbox WHERE (status IN ('pendente','aguardando_retry','aguardando_destino') AND (next_attempt_at IS NULL OR next_attempt_at<=?)) OR (status='entregando' AND claim_expires_at IS NOT NULL AND claim_expires_at<=?) ORDER BY created_at LIMIT 50",
+  ).bind(nowIso(), nowIso()).all()
   let processed = 0
   for (const action of results) {
-    const { url } = await destinationConfig(env, action.destination)
-    if (!url) continue
+    const { url, dev } = await destinationConfig(env, action.destination, { test: Boolean(action.test) })
+    if (!url || (action.test && !dev)) continue
     await attemptDelivery(env, action)
     processed++
   }
@@ -332,19 +515,29 @@ function outboxRow(row) {
 }
 
 async function handleWebhook(request, env, source) {
-  if (rateLimited(request, 'webhook', 120)) return json(request, { ok: false, error: 'Muitas requisições. Tente de novo em 1 minuto.' }, 429)
+  if (rateLimited(request, 'webhook', 120)) return tooMany(request)
   const raw = await readBody(request)
   const input = parseJson(raw)
   const testMode = request.headers.get('x-mova-test') === '1' || input.simulated === true
-  if (testMode) {
-    if (!(await isAdmin(request, env))) {
-      return json(request, { ok: false, error: 'Modo de teste exige a chave de acesso da ponte (Authorization: Bearer).' }, 401)
-    }
+  if (testMode && await isAdmin(request, env)) {
+    // Teste pela tela Ponte MOVA, com a chave de acesso do navegador.
   } else {
-    const encrypted = await getSetting(env, `webhook_secret_${source}`)
-    const secret = encrypted ? await decryptSecret(env, encrypted) : ''
-    const check = await verifySignature(secret, Number(request.headers.get('x-mova-timestamp')), raw, request.headers.get('x-mova-signature') || '')
-    if (!check.ok) return json(request, { ok: false, error: check.reason }, 401)
+    // Evento assinado pelo emissor. Teste aceita segredo dev (ou o da tela);
+    // evento real aceita segredo de produção (tela ou PROD_*), nunca o dev.
+    const secrets = await webhookSecrets(env, source)
+    const candidates = testMode
+      ? [secrets.dev, secrets.screen]
+      : [secrets.screen, secrets.prod]
+    let check = { ok: false, reason: 'Segredo de assinatura não configurado para esta origem.' }
+    for (const secret of [...new Set(candidates.filter(Boolean))]) {
+      check = await verifySignature(secret, Number(request.headers.get('x-mova-timestamp')), raw, request.headers.get('x-mova-signature') || '')
+      if (check.ok) break
+    }
+    if (!check.ok) {
+      return json(request, { ok: false, error: testMode
+        ? 'Modo de teste exige a chave de acesso da ponte ou assinatura válida do emissor dev.'
+        : check.reason }, 401)
+    }
   }
 
   const validation = validateEnvelope(input, source)
@@ -356,7 +549,7 @@ async function handleWebhook(request, env, source) {
         VALUES (?,?,?,?,?,'rejeitado',?,NULL,?,NULL,NULL,NULL,?,?,?)`)
         .bind(uid('evento'), input.id.trim(), String(input.workspaceId || 'desconhecido'),
           EVENT_SOURCE[input.type] ? input.type : 'webhook.recebido', source,
-          JSON.stringify(isRecord(input.data) ? input.data : {}),
+          JSON.stringify(minimizePayload(input.data)),
           `Envelope rejeitado: ${validation.errors.join(' ')}`, testMode ? 1 : 0,
           typeof input.occurredAt === 'string' ? input.occurredAt : null, nowIso()).run()
     }
@@ -364,7 +557,12 @@ async function handleWebhook(request, env, source) {
   }
 
   const envelope = validation.envelope
-  const existing = await env.DB.prepare('SELECT * FROM events WHERE external_id=?').bind(envelope.id).first()
+  if (!isWorkspaceAllowed(env, envelope.workspaceId)) {
+    logEvent('workspace_not_allowed', { source: envelope.source, type: envelope.type })
+    return json(request, { ok: false, error: 'Workspace não autorizado nesta ponte.' }, 403)
+  }
+  envelope.data = minimizePayload(envelope.data)
+  const existing = await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? AND external_id=?').bind(envelope.workspaceId, envelope.id).first()
   if (existing) {
     return json(request, { ok: true, duplicate: true, event: eventRow(existing), message: 'Evento duplicado ignorado por idempotência; não executou de novo.' }, 200)
   }
@@ -375,19 +573,20 @@ async function handleWebhook(request, env, source) {
   const rule = enabled.find((r) => evaluateCondition(envelope.data, r)) || null
   const eventId = uid('evento')
   const receivedAt = nowIso()
-  const consentGiven = envelope.data.consentimento === true || typeof envelope.data.base_legal === 'string'
+  const consentGiven = hasCommunicationBasis(envelope.data)
   const needsConsent = CONSENT_EVENTS.has(envelope.type) || rule?.actionId === 'connect.enviar_mensagem'
 
   if (needsConsent && !consentGiven) {
-    const reason = 'Bloqueado por LGPD: evento/ação de comunicação sem consentimento ou base legal registrados.'
-    await env.DB.prepare(`INSERT INTO events
+    const reason = 'Bloqueado por LGPD: comunicação sem consentimento ou sem base legal conhecida + finalidade registradas.'
+    await env.DB.prepare(`INSERT OR IGNORE INTO events
       (id,external_id,workspace_id,type,source,status,payload_json,result_json,reason,rule_id,action_id,destination,test,occurred_at,received_at)
       VALUES (?,?,?,?,?,'bloqueado_sem_consentimento',?,NULL,?,?,?,?,?,?,?)`)
       .bind(eventId, envelope.id, envelope.workspaceId, envelope.type, envelope.source,
         JSON.stringify(envelope.data), reason, rule?.id || null, rule?.actionId || null,
         rule ? ACTION_DESTINATION[rule.actionId] : null, testMode ? 1 : 0, envelope.occurredAt, receivedAt).run()
     const row = await env.DB.prepare('SELECT * FROM events WHERE id=?').bind(eventId).first()
-    return json(request, { ok: true, blocked: true, event: eventRow(row), message: reason }, 202)
+      || await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? AND external_id=?').bind(envelope.workspaceId, envelope.id).first()
+    return json(request, { ok: true, blocked: true, duplicate: row.id !== eventId, event: eventRow(row), message: reason }, 202)
   }
 
   if (!rule) {
@@ -396,13 +595,14 @@ async function handleWebhook(request, env, source) {
       : enabled.length === 0
         ? `Há regra para ${envelope.type}, mas está pausada.`
         : `Condição da regra não bateu com os dados de ${envelope.type}.`
-    await env.DB.prepare(`INSERT INTO events
+    await env.DB.prepare(`INSERT OR IGNORE INTO events
       (id,external_id,workspace_id,type,source,status,payload_json,result_json,reason,rule_id,action_id,destination,test,occurred_at,received_at)
       VALUES (?,?,?,?,?,'ignorado',?,NULL,?,NULL,NULL,NULL,?,?,?)`)
       .bind(eventId, envelope.id, envelope.workspaceId, envelope.type, envelope.source,
         JSON.stringify(envelope.data), reason, testMode ? 1 : 0, envelope.occurredAt, receivedAt).run()
     const row = await env.DB.prepare('SELECT * FROM events WHERE id=?').bind(eventId).first()
-    return json(request, { ok: true, event: eventRow(row), message: reason }, 202)
+      || await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? AND external_id=?').bind(envelope.workspaceId, envelope.id).first()
+    return json(request, { ok: true, duplicate: row.id !== eventId, event: eventRow(row), message: reason }, 202)
   }
 
   const destination = ACTION_DESTINATION[rule.actionId]
@@ -414,6 +614,7 @@ async function handleWebhook(request, env, source) {
       ? 'Evento de teste roteado pela ponte real; ação registrada sem entrega a destino real.'
       : 'Evento roteado pela ponte real; ação na caixa de saída para entrega ao destino configurado.',
   }
+  try {
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO events
       (id,external_id,workspace_id,type,source,status,payload_json,result_json,reason,rule_id,action_id,destination,test,occurred_at,received_at)
@@ -422,11 +623,18 @@ async function handleWebhook(request, env, source) {
         JSON.stringify(envelope.data), JSON.stringify(result), `Roteado pela regra "${rule.name}".`,
         rule.id, rule.actionId, destination, testMode ? 1 : 0, envelope.occurredAt, receivedAt),
     env.DB.prepare(`INSERT INTO outbox
-      (id,action_id,destination,workspace_id,caused_by,rule_id,data_json,status,attempts,max_attempts,next_attempt_at,last_error,result_json,test,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,?,'pendente',0,5,?,NULL,NULL,?,?,?)`)
+      (id,action_id,destination,workspace_id,caused_by,rule_id,data_json,status,attempts,max_attempts,next_attempt_at,last_error,result_json,test,created_at,updated_at,idempotency_key)
+      VALUES (?,?,?,?,?,?,?,'pendente',0,5,?,NULL,NULL,?,?,?,?)`)
       .bind(outboxId, rule.actionId, destination, envelope.workspaceId, envelope.id, rule.id,
-        JSON.stringify(actionData), receivedAt, testMode ? 1 : 0, receivedAt, receivedAt),
+        JSON.stringify(actionData), receivedAt, testMode ? 1 : 0, receivedAt, receivedAt,
+        `${envelope.workspaceId}:${envelope.id}:${rule.actionId}`),
   ])
+  } catch (error) {
+    if (!/unique|constraint/i.test(String(error?.message || error))) throw error
+    const dup = await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? AND external_id=?').bind(envelope.workspaceId, envelope.id).first()
+    if (dup) return json(request, { ok: true, duplicate: true, event: eventRow(dup), message: 'Evento duplicado ignorado por idempotência; não executou de novo.' }, 200)
+    throw Object.assign(new Error('Falha ao registrar evento.'), { status: 500 })
+  }
 
   const action = await env.DB.prepare('SELECT * FROM outbox WHERE id=?').bind(outboxId).first()
   const deliveryStatus = await attemptDelivery(env, action)
@@ -453,19 +661,27 @@ async function handle(request, env) {
   await ensureSchema(env)
 
   if (path === '/' || path === '/health') {
-    const [events, outbox, rules, claimed] = await Promise.all([
+    if (rateLimited(request, 'health', 120)) return tooMany(request)
+    const claimed = await getSetting(env, 'admin_key_hash')
+    if (!(await isAdmin(request, env))) {
+      return json(request, { ok: true, service: 'mova-flow-bridge', version: VERSION, status: 'no_ar', claimed: Boolean(claimed) })
+    }
+    const [events, outbox, rules] = await Promise.all([
       env.DB.prepare('SELECT COUNT(*) AS n, SUM(test) AS tests FROM events').first(),
       env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN status='aguardando_destino' THEN 1 ELSE 0 END) AS waiting, SUM(CASE WHEN status='confirmada' THEN 1 ELSE 0 END) AS delivered FROM outbox").first(),
       env.DB.prepare('SELECT COUNT(*) AS n FROM rules').first(),
-      getSetting(env, 'admin_key_hash'),
     ])
     const destinations = {}
+    const devDestinations = {}
     for (const d of ['gestao', 'connect', 'generic']) {
-      destinations[d] = Boolean(await getSetting(env, `destination_url_${d}`))
+      const real = await destinationConfig(env, d)
+      const dev = await destinationConfig(env, d, { test: true })
+      destinations[d] = Boolean(real.url)
+      devDestinations[d] = Boolean(dev.url)
     }
     return json(request, {
       ok: true, service: 'mova-flow-bridge', version: VERSION, status: 'no_ar',
-      claimed: Boolean(claimed), destinationsConfigured: destinations,
+      claimed: Boolean(claimed), destinationsConfigured: destinations, devDestinationsConfigured: devDestinations,
       counters: {
         events: events?.n || 0, testEvents: events?.tests || 0, rules: rules?.n || 0,
         outbox: outbox?.n || 0, waitingDestination: outbox?.waiting || 0, delivered: outbox?.delivered || 0,
@@ -478,13 +694,14 @@ async function handle(request, env) {
     return json(request, { ok: true, claimed: Boolean(await getSetting(env, 'admin_key_hash')) })
   }
   if (path === '/setup/claim' && request.method === 'POST') {
-    if (rateLimited(request, 'claim', 10)) return json(request, { ok: false, error: 'Muitas tentativas.' }, 429)
-    if (await getSetting(env, 'admin_key_hash')) return json(request, { ok: false, error: 'Ponte já ativada. Use a chave de acesso guardada no navegador.' }, 409)
+    if (rateLimited(request, 'claim', 10)) return tooMany(request)
     const body = parseJson(await readBody(request))
     if (typeof body.keyHash !== 'string' || !/^[a-f0-9]{64}$/.test(body.keyHash)) {
       return json(request, { ok: false, error: 'keyHash inválido.' }, 400)
     }
-    await setSetting(env, 'admin_key_hash', body.keyHash)
+    const inserted = await env.DB.prepare("INSERT OR IGNORE INTO settings(key,value,updated_at) VALUES('admin_key_hash',?,?)")
+      .bind(body.keyHash, nowIso()).run()
+    if (!inserted.meta?.changes) return json(request, { ok: false, error: 'Ponte já ativada. Use a chave de acesso guardada no navegador.' }, 409)
     return json(request, { ok: true, claimed: true, message: 'Ponte ativada. A chave fica só no seu navegador.' })
   }
 
@@ -492,27 +709,36 @@ async function handle(request, env) {
   if (webhook && request.method === 'POST') return handleWebhook(request, env, webhook[1])
 
   // Daqui para baixo: gestão da ponte, só com a chave de acesso.
+  if (rateLimited(request, 'admin', 300)) return tooMany(request)
   if (!(await isAdmin(request, env))) {
     return json(request, { ok: false, error: 'Chave de acesso da ponte ausente ou inválida.' }, 401)
   }
-  if (rateLimited(request, 'admin', 300)) return json(request, { ok: false, error: 'Muitas requisições.' }, 429)
 
   if (path === '/events' && request.method === 'GET') {
     const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 100))
-    const { results } = await env.DB.prepare('SELECT * FROM events ORDER BY received_at DESC LIMIT ?').bind(limit).all()
+    const ws = url.searchParams.get('workspaceId') || ''
+    if (ws && !WORKSPACE_ID_RE.test(ws)) return json(request, { ok: false, error: 'workspaceId inválido.' }, 400)
+    const { results } = ws
+      ? await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? ORDER BY received_at DESC LIMIT ?').bind(ws, limit).all()
+      : await env.DB.prepare('SELECT * FROM events ORDER BY received_at DESC LIMIT ?').bind(limit).all()
     return json(request, { ok: true, events: results.map(eventRow) })
   }
   if (path === '/outbox' && request.method === 'GET') {
     const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 100))
-    const { results } = await env.DB.prepare('SELECT * FROM outbox ORDER BY created_at DESC LIMIT ?').bind(limit).all()
+    const ws = url.searchParams.get('workspaceId') || ''
+    if (ws && !WORKSPACE_ID_RE.test(ws)) return json(request, { ok: false, error: 'workspaceId inválido.' }, 400)
+    const { results } = ws
+      ? await env.DB.prepare('SELECT * FROM outbox WHERE workspace_id=? ORDER BY created_at DESC LIMIT ?').bind(ws, limit).all()
+      : await env.DB.prepare('SELECT * FROM outbox ORDER BY created_at DESC LIMIT ?').bind(limit).all()
     return json(request, { ok: true, outbox: results.map(outboxRow) })
   }
   const retry = path.match(/^\/outbox\/([^/]+)\/retry$/)
   if (retry && request.method === 'POST') {
     const action = await env.DB.prepare('SELECT * FROM outbox WHERE id=?').bind(decodeURIComponent(retry[1])).first()
     if (!action) return json(request, { ok: false, error: 'Ação não encontrada.' }, 404)
-    await env.DB.prepare("UPDATE outbox SET status='pendente',attempts=CASE WHEN status='falhou' THEN 0 ELSE attempts END,next_attempt_at=?,updated_at=? WHERE id=?")
-      .bind(nowIso(), nowIso(), action.id).run()
+    const reset = await env.DB.prepare("UPDATE outbox SET status='pendente',attempts=CASE WHEN status='falhou' THEN 0 ELSE attempts END,next_attempt_at=?,updated_at=?,claim_token=NULL,claim_expires_at=NULL WHERE id=? AND NOT (status='entregando' AND claim_expires_at IS NOT NULL AND claim_expires_at>?)")
+      .bind(nowIso(), nowIso(), action.id, nowIso()).run()
+    if (!reset.meta?.changes) return json(request, { ok: false, error: 'Ação já está sendo entregue; tente de novo em instantes.' }, 409)
     const fresh = await env.DB.prepare('SELECT * FROM outbox WHERE id=?').bind(action.id).first()
     const status = await attemptDelivery(env, fresh)
     const updated = await env.DB.prepare('SELECT * FROM outbox WHERE id=?').bind(action.id).first()
@@ -527,10 +753,14 @@ async function handle(request, env) {
   if (path === '/rules' && request.method === 'PUT') {
     const body = parseJson(await readBody(request))
     if (!Array.isArray(body.rules) || body.rules.length > 100) return json(request, { ok: false, error: 'Envie rules como lista de até 100 regras.' }, 400)
+    const seen = new Set()
     for (const r of body.rules) {
-      if (!isRecord(r) || typeof r.id !== 'string' || !EVENT_SOURCE[r.eventType] || !ACTION_DESTINATION[r.actionId]) {
-        return json(request, { ok: false, error: 'Regra inválida na lista.' }, 400)
+      if (!isRecord(r) || typeof r.id !== 'string' || !WORKSPACE_ID_RE.test(r.id) || seen.has(r.id)
+        || !EVENT_SOURCE[r.eventType] || !ACTION_DESTINATION[r.actionId]
+        || JSON.stringify(r).length > 4000) {
+        return json(request, { ok: false, error: 'Regra inválida ou duplicada na lista.' }, 400)
       }
+      seen.add(r.id)
     }
     const now = nowIso()
     await env.DB.batch([
@@ -542,10 +772,16 @@ async function handle(request, env) {
   if (path === '/config' && request.method === 'GET') {
     const config = {}
     for (const d of ['gestao', 'connect', 'generic']) {
+      const suffix = d.toUpperCase()
       config[d] = {
         destinationUrl: (await getSetting(env, `destination_url_${d}`)) || '',
         destinationSecretConfigured: Boolean(await getSetting(env, `destination_secret_${d}`)),
         webhookSecretConfigured: Boolean(await getSetting(env, `webhook_secret_${d}`)),
+        serverDestinationConfigured: Boolean(env[`PROD_DESTINATION_URL_${suffix}`]),
+        serverDestinationSecretConfigured: Boolean(env[`PROD_DESTINATION_SECRET_${suffix}`]),
+        serverWebhookSecretConfigured: Boolean(env[`PROD_WEBHOOK_SECRET_${suffix}`]),
+        devDestinationConfigured: Boolean(env[`DEV_DESTINATION_URL_${suffix}`]),
+        devWebhookSecretConfigured: Boolean(env[`DEV_WEBHOOK_SECRET_${suffix}`]),
       }
     }
     return json(request, { ok: true, config })
@@ -560,7 +796,11 @@ async function handle(request, env) {
         if (value) {
           let parsed
           try { parsed = new URL(value) } catch { return json(request, { ok: false, error: `URL de destino inválida para ${d}.` }, 400) }
-          if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost') return json(request, { ok: false, error: `URL de destino de ${d} precisa ser HTTPS.` }, 400)
+          const host = parsed.hostname.toLowerCase()
+          const privateHost = host === 'metadata.google.internal' || /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(host) || host.endsWith('.local') || host.endsWith('.internal')
+          if ((parsed.protocol !== 'https:' && host !== 'localhost') || parsed.username || parsed.password || parsed.search || parsed.hash || (privateHost && host !== 'localhost')) {
+            return json(request, { ok: false, error: `URL de destino de ${d} precisa ser HTTPS pública, sem credencial/query.` }, 400)
+          }
           await setSetting(env, `destination_url_${d}`, value.replace(/\/$/, ''))
         } else await deleteSetting(env, `destination_url_${d}`)
       }
@@ -577,6 +817,9 @@ async function handle(request, env) {
     await setSetting(env, 'admin_key_hash', body.keyHash)
     return json(request, { ok: true, message: 'Chave de acesso trocada.' })
   }
+  if (path === '/admin/retention/run' && request.method === 'POST') {
+    return json(request, { ok: true, ...(await purgeExpired(env)) })
+  }
   if (path === '/admin/test-data' && request.method === 'DELETE') {
     const events = await env.DB.prepare('DELETE FROM events WHERE test=1').run()
     const outbox = await env.DB.prepare('DELETE FROM outbox WHERE test=1').run()
@@ -590,10 +833,12 @@ export default {
     try {
       return await handle(request, env)
     } catch (error) {
-      return json(request, { ok: false, error: error instanceof Error ? error.message : 'Erro interno da ponte.' }, error?.status || 500)
+      const status = error?.status || 500
+      logEvent('request_error', { status })
+      return json(request, { ok: false, error: status < 500 && error instanceof Error ? error.message : 'Erro interno da ponte.' }, status)
     }
   },
   async scheduled(_event, env, ctx) {
-    ctx.waitUntil((async () => { await ensureSchema(env); await processDue(env) })())
+    ctx.waitUntil((async () => { await ensureSchema(env); await processDue(env); await purgeExpired(env) })().catch(() => logEvent('scheduled_error')))
   },
 }

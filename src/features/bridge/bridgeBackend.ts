@@ -15,8 +15,9 @@ export interface BridgeHealth {
   version: string
   status: string
   claimed: boolean
-  destinationsConfigured: Record<string, boolean>
-  counters: {
+  destinationsConfigured?: Record<string, boolean>
+  devDestinationsConfigured?: Record<string, boolean>
+  counters?: {
     events: number
     testEvents: number
     rules: number

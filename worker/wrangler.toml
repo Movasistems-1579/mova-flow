@@ -1,4 +1,4 @@
-# MOVA Flow Bridge — Ponte MOVA 0.15.1 (Cloudflare Worker + D1).
+# MOVA Flow Bridge — Ponte MOVA 0.16.0 (candidata em branch; produção segue 0.15.1) (Cloudflare Worker + D1).
 # Arquivo versionável: contém só nomes públicos (URLs e bindings).
 # NENHUM segredo aqui — segredos são `wrangler secret put` (ver worker/README.md).
 # Publicar exige autorização expressa do João.
@@ -31,6 +31,10 @@ crons = ["* * * * *"]
 DEV_DESTINATION_URL_CONNECT = "https://mova-connect-bridge-dev.jotav031501.workers.dev"
 DEV_DESTINATION_URL_GESTAO = "https://mova-gestao-bridge-dev.jotav031501.workers.dev"
 PROD_DESTINATION_URL_CONNECT = "https://mova-connect.jotav031501.workers.dev"
+# Retenção (dias): registros terminais e teste. 0 desliga (não recomendado).
+BRIDGE_RETENTION_DAYS = "90"
+BRIDGE_TEST_RETENTION_DAYS = "7"
+# BRIDGE_ALLOWED_WORKSPACES = "empresa1,empresa2"  # obrigatório antes de multi-empresa; vazio = compatível single-tenant
 # PROD_DESTINATION_URL_GESTAO: secret em produção, nunca var aqui (ver acima).
 
 # Service bindings Worker->Worker (fetch público entre workers.dev do mesmo
