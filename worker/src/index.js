@@ -168,14 +168,29 @@ export function isWorkspaceAllowed(env, workspaceId) {
   return list.length === 0 || list.includes(workspaceId)
 }
 
-const LEGAL_BASES = new Set([
-  'consentimento', 'execucao_de_contrato', 'execucao_contrato',
-  'legitimo_interesse', 'obrigacao_legal', 'exercicio_regular_de_direitos',
+// Vocabulário canônico do contrato Ponte/Connect (fixture no repo do
+// Connect: docs/contrato/ponte-connect-fixture.json). A forma canônica é
+// a que o Gestão emite (execucao_contrato); apelidos são normalizados
+// para ela ao atravessar, nunca entregues divergentes ao Connect.
+export const CANONICAL_LEGAL_BASES = [
+  'consentimento', 'execucao_contrato', 'procedimentos_preliminares_contrato',
+  'obrigacao_legal', 'exercicio_direitos', 'legitimo_interesse',
   'protecao_da_vida', 'tutela_da_saude', 'protecao_do_credito',
-])
+]
+const LEGAL_BASIS_ALIASES = {
+  execucao_de_contrato: 'execucao_contrato',
+  execucao_do_contrato: 'execucao_contrato',
+  procedimentos_preliminares_relacionados_a_contrato: 'procedimentos_preliminares_contrato',
+  procedimentos_preliminares: 'procedimentos_preliminares_contrato',
+  exercicio_regular_de_direitos: 'exercicio_direitos',
+  exercicio_regular_direitos: 'exercicio_direitos',
+  cumprimento_obrigacao_legal: 'obrigacao_legal',
+}
+const LEGAL_BASES = new Set(CANONICAL_LEGAL_BASES)
 export function normalizeLegalBasis(value) {
-  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const chave = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().trim().replace(/[\s-]+/g, '_')
+  return LEGAL_BASIS_ALIASES[chave] || chave
 }
 // Comunicação só com consentimento OU base legal conhecida + finalidade
 // declarada. Base vazia/inventada não passa (antes qualquer string passava).
@@ -196,6 +211,12 @@ const PAYLOAD_ALLOWLIST = new Set([
   'aprovacao_parcial', 'data', 'horario', 'servico', 'produto', 'estoque',
   'quantidade', 'minimo', 'agenda_id', 'pagamento_id', 'status', 'registro',
   'consentimento', 'base_legal', 'finalidade', 'test', 'simulated',
+  // Contrato Ponte/Connect P1: descadastro/bloqueio e metadados LGPD
+  // DEVEM atravessar — sem descadastrado, quem saiu da lista nascia
+  // aprovável no Connect. Idem canal/prazo/total do orçamento.
+  'descadastrado', 'opt_out', 'bloqueado', 'categoria', 'prova_ref',
+  'consentimento_em', 'contato_id', 'total_original', 'canal_aprovacao',
+  'prazo_entrega', 'teste_sem_cliente_real',
 ])
 export function minimizePayload(data) {
   const out = {}
@@ -206,6 +227,8 @@ export function minimizePayload(data) {
     else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
     else if (typeof value === 'boolean' || value === null) out[key] = value
   }
+  // Base legal sempre na forma canônica do contrato ao gravar/entregar.
+  if (typeof out.base_legal === 'string') out.base_legal = normalizeLegalBasis(out.base_legal)
   return out
 }
 
