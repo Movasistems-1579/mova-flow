@@ -129,7 +129,8 @@ test('retenção apaga terminal/teste vencido e preserva fila viva', async () =>
 
 test('config recusa destino privado/metadata (SSRF)', async () => {
   const env = makeEnv(); const key = await claim(env)
-  for (const url of ['https://169.254.169.254/latest', 'https://metadata.google.internal/', 'http://exemplo.com', 'https://user:pass@exemplo.com']) {
+  for (const url of ['https://169.254.169.254/latest', 'https://metadata.google.internal/', 'http://exemplo.com', 'https://user:pass@exemplo.com',
+    'https://[::1]', 'https://[::]', 'https://[fe80::1]', 'https://[fd00::1]', 'https://[::ffff:127.0.0.1]']) {
     const res = await worker.fetch(new Request('https://bridge.test/config', {
       method: 'PUT', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
       body: JSON.stringify({ connect: { destinationUrl: url } }),
