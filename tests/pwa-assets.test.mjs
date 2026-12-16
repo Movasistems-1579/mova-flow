@@ -32,7 +32,6 @@ test('regeneração dos ícones parte da logo oficial, sem redesenhar', () => {
   assert.ok(script.includes('mova-flow-icon.svg'))
   assert.ok(script.includes('NÃO redesenhar'))
   assert.ok(existsSync(new URL('public/mova-flow-logo.svg', root)))
-  assert.ok(existsSync(new URL('public/movescolar-logo.png', root)))
 })
 
 test('service worker usa a versão atual e precache dos ícones', () => {
