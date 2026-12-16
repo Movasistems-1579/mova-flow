@@ -1,0 +1,43 @@
+name: Deploy MOVA Flow to Cloudflare Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production:
+        description: "Digite DEPLOY para autorizar a publicação em produção"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mova-flow-pages-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm_production == 'DEPLOY' }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Generate PWA icons from approved embedded mark
+        run: |
+          python3 -m pip install --user Pillow
+          npm run icons
+      - name: Typecheck, tests and build
+        run: npm run verify
+      - name: Deploy to Cloudflare Pages
+        run: npx wrangler pages deploy dist --project-name mova-flow --branch main
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
