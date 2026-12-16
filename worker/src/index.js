@@ -235,7 +235,7 @@ export function computeBackoffMs(attempt) {
   return Math.min(5000 * 3 ** Math.max(0, attempt - 1), 5 * 60_000)
 }
 
-async function destinationConfig(env, destination, test = false) {
+export async function destinationConfig(env, destination, test = false) {
   const suffix = destination.toUpperCase()
   if (test) {
     // Testes usam exclusivamente destinos e segredos DEV do ambiente.
