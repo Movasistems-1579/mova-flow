@@ -15,6 +15,7 @@ import type { BridgeEventRecord, BridgeRule } from '../features/bridge/bridgeMod
 import {
   loadBridgeConfig, loadBridgeEvents, loadBridgeQueue, loadBridgeRules, loadExecutions, loadWorkflows,
   saveBridgeConfig, saveBridgeEvents, saveBridgeQueue, saveBridgeRules, saveExecutions, saveWorkflows,
+  buildLocalBackup, parseLocalBackup,
 } from '../lib/localStore.ts'
 import type { BridgeConnectionConfig, BridgeOutboundAction } from '../features/bridge/bridgeTransport.ts'
 
@@ -191,6 +192,42 @@ export function AppShell() {
     setSelectedExecutionId(execution.id)
     setNotice(noticeForExecution(execution.workflowName, result))
   }
+  async function rerunExecution(execution: StoredExecution) {
+    const workflow = workflows.find((w) => w.id === execution.workflowId)
+    const definition = execution.definition ?? (workflow ? toDefinition(workflow) : null)
+    if (!definition) {
+      setNotice('Não foi possível reexecutar: a definição guardada desta execução não está disponível.')
+      return
+    }
+    const startedAt = new Date().toISOString()
+    const result = await executeWorkflow(definition, { input: execution.input })
+    const fallback: StoredWorkflow = workflow ?? {
+      id: execution.workflowId, name: execution.workflowName, description: '', status: 'active',
+      createdAt: execution.startedAt, updatedAt: execution.startedAt, steps: [], sampleInputText: '',
+    }
+    const fresh = executionFromResult(fallback, execution.input, startedAt, result)
+    fresh.definition = definition
+    setExecutions((p) => [fresh, ...p]); setSelectedExecutionId(fresh.id)
+    setNotice(`Reexecução de "${execution.workflowName}" com a mesma entrada: ${noticeForExecution(execution.workflowName, result)}`)
+  }
+  function exportBackup() {
+    const backup = buildLocalBackup({ workflows, executions, bridgeRules })
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url; a.download = `mova-flow-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click()
+    URL.revokeObjectURL(url)
+    setNotice('Backup local exportado (fluxos, execuções e regras; sem chave nem segredo).')
+  }
+  async function importBackup(file: File) {
+    const parsed = parseLocalBackup(await file.text())
+    if (!parsed.ok) { setNotice(`Importação recusada: ${parsed.error}`); return }
+    const b = parsed.backup
+    if (!window.confirm(`Substituir os dados deste navegador pelo backup de ${b.exportedAt}? (${b.workflows.length} fluxo(s), ${b.executions.length} execução(ões), ${b.bridgeRules.length} regra(s))`)) return
+    setWorkflows(b.workflows); setExecutions(b.executions); setBridgeRules(b.bridgeRules)
+    setSelectedExecutionId(null)
+    setNotice('Backup local importado. A chave da ponte não faz parte do backup.')
+  }
   // Esperas vencidas retomam ao abrir o app e na verificação periódica (sem servidor).
   useEffect(() => {
     const checkDueWaits = () => {
@@ -252,7 +289,8 @@ export function AppShell() {
         </>)}
         {section === 'more' && !editing && !running && (
           <More onOpenEditor={() => go('editor')} onOpenModels={() => go('models')}
-            onOpenAutomation={() => go('automation')} onOpenBridge={() => go('bridge')} />
+            onOpenAutomation={() => go('automation')} onOpenBridge={() => go('bridge')}
+            onExportBackup={exportBackup} onImportBackup={(f) => void importBackup(f)} />
         )}
         {section === 'overview' && !editing && !running && (
           <Overview stats={stats} workflows={workflows} executions={executions}
@@ -297,6 +335,7 @@ export function AppShell() {
             onApprove={(e) => void resumeExecution(e, { decision: 'approved' })}
             onReject={(e) => void resumeExecution(e, { decision: 'rejected' })}
             onAdvanceWait={(e) => void resumeExecution(e, { advanceWaitNow: true })}
+            onRerun={(e) => void rerunExecution(e)}
             onClear={() => {
               if (window.confirm('Limpar todo o histórico de execuções deste navegador?')) {
                 setExecutions([]); setSelectedExecutionId(null); setNotice('Histórico de execuções limpo.')
@@ -304,7 +343,7 @@ export function AppShell() {
             }} />
         )}
         </div>
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.18.2 · PONTE NO CLOUDFLARE</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.18.3-dev · PONTE NO CLOUDFLARE</footer>
       </section>
       <nav className="mobile-nav" aria-label="Navegação principal no celular">
         {MOBILE_NAV.map((item) => {
@@ -391,6 +430,7 @@ function AutomationHub(props: {
 
 function More(props: {
   onOpenEditor: () => void; onOpenModels: () => void; onOpenAutomation: () => void; onOpenBridge: () => void
+  onExportBackup: () => void; onImportBackup: (file: File) => void
 }) {
   return (<>
     <section className="welcome">
@@ -409,8 +449,17 @@ function More(props: {
       <article className="flow-card"><h2>Ponte MOVA</h2>
         <p className="muted">Gestão e Connect se falam pela ponte, com aprovação e registro. Mensagem real só sai depois das validações e da sua aprovação.</p>
         <button type="button" className="btn" onClick={props.onOpenBridge}>Abrir Ponte MOVA</button></article>
+      <article className="flow-card"><h2>Backup local</h2>
+        <p className="muted">Exporte fluxos, execuções e regras deste navegador (sem chave nem segredo) e importe em outro aparelho. Sem login ainda: quem tem acesso a este navegador vê os dados locais.</p>
+        <div className="actions wrap">
+          <button type="button" className="btn" onClick={props.onExportBackup}>Exportar backup</button>
+          <label className="btn">Importar backup
+            <input type="file" accept="application/json" hidden
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onImportBackup(f); e.target.value = '' }} />
+          </label>
+        </div></article>
       <article className="flow-card"><h2>Versão</h2>
-        <p className="muted">MOVA Flow 0.18.2 · Fotos como tela principal · Montserrat na aba Fotos.</p></article>
+        <p className="muted">MOVA Flow 0.18.3-dev · Fotos como tela principal · Montserrat na aba Fotos.</p></article>
     </div>
   </>)
 }
@@ -788,7 +837,7 @@ function ExecutionList(props: {
   executions: StoredExecution[]; selected: StoredExecution | null
   onSelect: (e: StoredExecution | null) => void; onClear: () => void
   onApprove: (e: StoredExecution) => void; onReject: (e: StoredExecution) => void
-  onAdvanceWait: (e: StoredExecution) => void
+  onAdvanceWait: (e: StoredExecution) => void; onRerun: (e: StoredExecution) => void
 }) {
   const { executions, selected } = props
   const approvals = executions.filter((e) => e.status === 'waiting_approval' && e.pending?.kind === 'approval')
@@ -851,6 +900,13 @@ function ExecutionList(props: {
             <h2 id="detalhe-execucao">{selected.workflowName}</h2>
             <p className="muted">{EXECUTION_STATUS_LABELS[selected.status]} · início {formatDate(selected.startedAt)}</p>
             {selected.error && <p className="warning" role="alert">{selected.error}</p>}
+            {(selected.status === 'failed' || selected.status === 'rejected') && (
+              <div className="actions wrap">
+                <button type="button" className="btn btn-dark" onClick={() => props.onRerun(selected)}>
+                  Executar de novo com a mesma entrada
+                </button>
+              </div>
+            )}
             {selected.pending?.kind === 'approval' && (
               <div className="panel-error inline">
                 <p><strong>{selected.pending.title}</strong></p>

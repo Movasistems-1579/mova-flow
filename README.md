@@ -260,7 +260,7 @@ site publicado. Envio real continua desligado; Connect/Gestão não tocados.
 > permissão ou subir manualmente para ativar. Sem isso, a CI não roda.
 
 > **Branch de finalização (15/12/2026, não publicada):** site candidato
-> 0.18.2 + Ponte candidata 0.16.0 em dev — claim atômico, minimização,
+> 0.18.3-dev + Ponte candidata 0.16.1-dev (P1, branch; produção 0.18.1/0.15.1 intacta) — claim atômico, minimização,
 > LGPD base legal+finalidade, workspace/allowlist, retenção configurável,
 > health mínimo, ErrorBoundary, headers/cache, Vite/Vitest atualizados e
 > CI com lint/`npm audit` sem deploy. Produção segue site 0.18.1 e Ponte

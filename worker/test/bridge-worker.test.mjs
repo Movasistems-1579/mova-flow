@@ -33,6 +33,7 @@ function makeEnv() {
     DB: fakeD1(),
     // Chave mestra só de teste local, gerada para este arquivo.
     BRIDGE_MASTER_KEY: Buffer.from(new Uint8Array(32).fill(7)).toString('base64'),
+    BRIDGE_ALLOWED_WORKSPACES: 'empresa_teste,movescolar,jcs,dev-test',
   }
 }
 
@@ -259,7 +260,7 @@ test('produção do Connect: real entrega ao destino PROD, teste continua no dev
   assert.equal(receivedProd.length, 1)
 
   const health = await (await worker.fetch(new Request('https://bridge.test/health', { headers: { authorization: 'Bearer chave-de-teste-local' } }), env)).json()
-  assert.equal(health.version, '0.16.0')
+  assert.equal(health.version, '0.16.1-dev')
   assert.equal(health.destinationsConfigured.connect, true)
   assert.equal(health.devDestinationsConfigured.connect, true)
 })
