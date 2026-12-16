@@ -65,8 +65,9 @@ const LGPD_OK = {
   modelo: 'orcamento_aprovado',
 }
 
-test('fixture compartilhada v2: casos de envelope/origem', () => {
-  assert.equal(fixture.versao, 2)
+test('fixture canonica v3 (Missao 8.1): casos de envelope/origem', () => {
+  assert.equal(fixture.versao, 3)
+  assert.equal(fixture.casos_envelope_origem.length, 9)
   for (const caso of fixture.casos_envelope_origem) {
     const env = { occurredAt: new Date().toISOString(), ...caso.envelope }
     const v = validateEnvelope(env, env.source)
@@ -77,7 +78,7 @@ test('fixture compartilhada v2: casos de envelope/origem', () => {
     if (caso.esperado.origem_consentimento) {
       assert.equal(data.origem_consentimento, caso.esperado.origem_consentimento, caso.nome)
     }
-    if (caso.esperado.bloqueia_comunicacao) {
+    if (caso.esperado.bloqueia_comunicacao || caso.esperado.descadastrado) {
       assert.equal(data.descadastrado, true, caso.nome)
       assert.equal(hasCommunicationBasis(data), false, caso.nome)
     }
