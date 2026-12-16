@@ -674,7 +674,7 @@ function RemoteBridgeSection(props: {
         gerada é entregue em <code>{'{destino}'}/bridge/actions</code> quando a URL do destino está
         configurada. Sem destino, ela fica <strong>aguardando destino</strong> — nada é fingido como enviado.
       </p>
-      {health && (
+      {health?.counters && health.destinationsConfigured && (
         <p className="muted">
           Saúde real: {health.counters.events} evento(s) no servidor · {health.counters.outbox} ação(ões)
           na caixa de saída · {health.counters.waitingDestination} aguardando destino ·{' '}

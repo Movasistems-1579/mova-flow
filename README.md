@@ -258,3 +258,11 @@ site publicado. Envio real continua desligado; Connect/Gestão não tocados.
 > CI: arquivos em `.github/workflows/` estão no ZIP/local; push recusado
 > com 403 por falta de permissão de workflows do app do GitHub — liberar a
 > permissão ou subir manualmente para ativar. Sem isso, a CI não roda.
+
+> **Branch de finalização (15/12/2026, não publicada):** site candidato
+> 0.18.2 + Ponte candidata 0.16.0 em dev — claim atômico, minimização,
+> LGPD base legal+finalidade, workspace/allowlist, retenção configurável,
+> health mínimo, ErrorBoundary, headers/cache, Vite/Vitest atualizados e
+> CI com lint/`npm audit` sem deploy. Produção segue site 0.18.1 e Ponte
+> 0.15.1; Ponte não redeployar sem reconciliar byte a byte. Detalhe em
+> `docs/FINALIZACAO_FLOW_PONTE_2026-12-15.md`.

@@ -297,3 +297,17 @@ verdade, com aprovação dele.
 > CI: arquivos em `.github/workflows/` estão no ZIP/local; push recusado
 > com 403 por falta de permissão de workflows do app do GitHub — liberar a
 > permissão ou subir manualmente para ativar. Sem isso, a CI não roda.
+
+## Atualização 15/12/2026 — Branch de finalização Flow/Ponte (dev, não publicada)
+
+- Branch `finalizacao/mova-flow-2026-12-15` com site candidato 0.18.2 e
+  Ponte candidata 0.16.0: claim atômico/idempotência concorrente,
+  minimização de payload (contato/documento não atravessam), LGPD com
+  base legal conhecida + finalidade, workspace validado + allowlist
+  configurável, retenção 90/7 dias configurável, health público mínimo,
+  logs sem segredo, ErrorBoundary, headers/cache, Vite 6.4.6/Vitest 3.2.7
+  e CI sem deploy com lint + `npm audit`.
+- **Produção intocada:** site 0.18.1, Ponte 0.15.1, destinos/secrets/D1/
+  cron/claim preservados, envio desligado, sem merge/publicação.
+  Reconciliar o código publicado da Ponte byte a byte antes de redeploy —
+  roteiro em `docs/FINALIZACAO_FLOW_PONTE_2026-12-15.md`.
