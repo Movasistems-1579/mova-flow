@@ -19,7 +19,7 @@ function fakeD1() {
   }
   return { prepare, _db: db, async batch(stmts) { const o = []; for (const s of stmts) o.push(await s.run()); return o } }
 }
-const makeEnv = (extra = {}) => ({ DB: fakeD1(), BRIDGE_MASTER_KEY: Buffer.from(new Uint8Array(32).fill(7)).toString('base64'), ...extra })
+const makeEnv = (extra = {}) => ({ DB: fakeD1(), BRIDGE_MASTER_KEY: Buffer.from(new Uint8Array(32).fill(7)).toString('base64'), BRIDGE_ALLOWED_WORKSPACES: 'empresa_teste,movescolar,jcs,dev-test', ...extra })
 async function sha256Hex(t) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('')

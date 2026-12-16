@@ -3,7 +3,7 @@
 // regras, grava evento + ação na caixa de saída e entrega quando há destino
 // configurado. Sem destino, a ação fica aguardando — nunca finge envio.
 
-export const VERSION = '0.16.0'
+export const VERSION = '0.16.1-dev'
 const MAX_BODY = 64 * 1024
 const ALLOWED_ORIGINS = new Set([
   'https://mova-flow.pages.dev',
@@ -67,15 +67,19 @@ const SCHEMA = [
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_outbox_idempotency ON outbox(idempotency_key)`,
   `CREATE INDEX IF NOT EXISTS idx_events_received ON events(received_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_outbox_due ON outbox(status, next_attempt_at)`,
+  `CREATE TABLE IF NOT EXISTS rate_limits (
+    bucket TEXT NOT NULL, ip_hash TEXT NOT NULL, window_start INTEGER NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (bucket, ip_hash, window_start))`,
 ]
 
 const rate = new Map()
-// Rate-limit em memória por isolate: barreira barata contra abuso, NÃO é
-// limite distribuído. Antes de escalar/multi-tenant, usar o rate limiting
-// da Cloudflare ou Durable Object (decisão de custo/autorização à parte).
-function rateLimited(request, bucket, limit) {
+// Rate-limit: contador atômico no D1 (compartilhado entre isolates do mesmo
+// Worker), com fallback em memória só se o D1 falhar. O IP nunca é gravado em
+// claro — só hash SHA-256 truncado. Não substitui rate limiting de borda da
+// Cloudflare para abuso volumétrico/multi-tenant (decisão/custo à parte).
+function rateLimitedMemory(request, bucket, limit, nowMs = Date.now()) {
   const ip = request.headers.get('cf-connecting-ip') || 'local'
-  const minute = Math.floor(Date.now() / 60000)
+  const minute = Math.floor(nowMs / 60000)
   const key = `${bucket}:${ip}:${minute}`
   const count = (rate.get(key) || 0) + 1
   rate.set(key, count)
@@ -84,6 +88,21 @@ function rateLimited(request, bucket, limit) {
     if (rate.size > 10000) rate.clear()
   }
   return count > limit
+}
+export async function checkRateLimit(env, request, bucket, limit, nowMs = Date.now()) {
+  const ip = request.headers.get('cf-connecting-ip') || 'local'
+  const windowStart = Math.floor(nowMs / 60000) * 60
+  try {
+    const ipHash = (await sha256Hex(ip)).slice(0, 32)
+    const row = await env.DB.prepare(
+      `INSERT INTO rate_limits(bucket,ip_hash,window_start,count) VALUES(?,?,?,1)
+       ON CONFLICT(bucket,ip_hash,window_start) DO UPDATE SET count=count+1 RETURNING count`,
+    ).bind(bucket, ipHash, windowStart).first()
+    return Number(row?.count || 0) > limit
+  } catch {
+    logEvent('rate_limit_fallback_memory', { bucket })
+    return rateLimitedMemory(request, bucket, limit, nowMs)
+  }
 }
 function tooMany(request) {
   return json(request, { ok: false, error: 'Muitas requisições. Tente de novo em 1 minuto.' }, 429, { 'retry-after': '60' })
@@ -160,30 +179,49 @@ export const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/
 export function allowedWorkspaces(env) {
   return String(env?.BRIDGE_ALLOWED_WORKSPACES || '').split(',').map((w) => w.trim()).filter(Boolean)
 }
-// Sem BRIDGE_ALLOWED_WORKSPACES configurado, mantém compatibilidade com a
-// instalação atual (single-tenant). Configurar a lista é obrigatório antes
-// de qualquer uso multi-empresa/redeploy — ver docs de finalização.
+// Fail-closed (P1 2026-12-15): allowlist vazia NÃO aceita qualquer workspace.
+// Compatibilidade single-tenant legada só com opt-in explícito
+// BRIDGE_ALLOW_ANY_WORKSPACE=1 (nunca em multi-empresa; registrar no deploy).
+// Antes de qualquer redeploy, definir BRIDGE_ALLOWED_WORKSPACES com os
+// workspaces reais — ver docs/P1_FLOW_PONTE_2026-12-15.md.
 export function isWorkspaceAllowed(env, workspaceId) {
   const list = allowedWorkspaces(env)
-  return list.length === 0 || list.includes(workspaceId)
+  if (list.length > 0) return list.includes(workspaceId)
+  return String(env?.BRIDGE_ALLOW_ANY_WORKSPACE || '') === '1'
 }
 
-const LEGAL_BASES = new Set([
-  'consentimento', 'execucao_de_contrato', 'execucao_contrato',
-  'legitimo_interesse', 'obrigacao_legal', 'exercicio_regular_de_direitos',
-  'protecao_da_vida', 'tutela_da_saude', 'protecao_do_credito',
+// Vocabulário canônico ÚNICO Ponte↔Connect (contrato P1): a Ponte aceita
+// sinônimos de entrada, mas só grava/atravessa a forma canônica que o
+// Connect reconhece. Antes, "execução de contrato" virava
+// execucao_de_contrato na Ponte e o Connect devolvia 422 permanente.
+export const CANONICAL_LEGAL_BASES = new Set([
+  'consentimento', 'execucao_contrato', 'procedimentos_preliminares_contrato',
+  'obrigacao_legal', 'exercicio_direitos', 'legitimo_interesse',
+])
+const LEGAL_BASIS_ALIASES = new Map([
+  ['execucao_de_contrato', 'execucao_contrato'],
+  ['execucao_do_contrato', 'execucao_contrato'],
+  ['procedimentos_preliminares', 'procedimentos_preliminares_contrato'],
+  ['procedimentos_preliminares_ao_contrato', 'procedimentos_preliminares_contrato'],
+  ['exercicio_regular_de_direitos', 'exercicio_direitos'],
+  ['exercicio_regular_direitos', 'exercicio_direitos'],
 ])
 export function normalizeLegalBasis(value) {
-  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase().trim().replace(/[\s-]+/g, '_')
+  const key = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().trim().replace(/[\s-]+/g, '_').replace(/_+/g, '_')
+  return LEGAL_BASIS_ALIASES.get(key) || key
 }
-// Comunicação só com consentimento OU base legal conhecida + finalidade
-// declarada. Base vazia/inventada não passa (antes qualquer string passava).
+export function isOptedOut(data) {
+  return isRecord(data) && (data.descadastrado === true || data.opt_out === true
+    || data.unsubscribed === true || data.bloqueado === true)
+}
+// Comunicação só com consentimento OU base legal canônica + finalidade.
+// Descadastrado/bloqueado vence tudo, inclusive consentimento antigo.
 export function hasCommunicationBasis(data) {
-  if (!isRecord(data)) return false
+  if (!isRecord(data) || isOptedOut(data)) return false
   if (data.consentimento === true) return true
   const finalidade = typeof data.finalidade === 'string' ? data.finalidade.trim() : ''
-  return LEGAL_BASES.has(normalizeLegalBasis(data.base_legal)) && finalidade.length >= 3 && finalidade.length <= 160
+  return CANONICAL_LEGAL_BASES.has(normalizeLegalBasis(data.base_legal)) && finalidade.length >= 3 && finalidade.length <= 160
 }
 
 // Minimização: só campos operacionais conhecidos atravessam/gravam.
@@ -196,6 +234,7 @@ const PAYLOAD_ALLOWLIST = new Set([
   'aprovacao_parcial', 'data', 'horario', 'servico', 'produto', 'estoque',
   'quantidade', 'minimo', 'agenda_id', 'pagamento_id', 'status', 'registro',
   'consentimento', 'base_legal', 'finalidade', 'test', 'simulated',
+  'descadastrado', 'opt_out', 'unsubscribed', 'bloqueado', 'categoria', 'origem_consentimento',
 ])
 export function minimizePayload(data) {
   const out = {}
@@ -206,6 +245,10 @@ export function minimizePayload(data) {
     else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
     else if (typeof value === 'boolean' || value === null) out[key] = value
   }
+  // Contrato canônico: base legal sempre na forma que o Connect reconhece;
+  // descadastro em qualquer sinônimo vira descadastrado=true (nunca some).
+  if (typeof out.base_legal === 'string') out.base_legal = normalizeLegalBasis(out.base_legal)
+  if (isOptedOut(data)) out.descadastrado = true
   return out
 }
 
@@ -306,21 +349,46 @@ async function ensureSchema(env) {
 
 // Retenção configurável: apaga só registros terminais/teste vencidos.
 // Nunca apaga pendente/entregando/aguardando — fila viva é preservada.
-export async function purgeExpired(env, now = new Date()) {
+export async function purgeExpired(env, now = new Date(), { dryRun = false } = {}) {
   const cut = (days) => new Date(now.getTime() - days * 86400000).toISOString()
-  let deletedEvents = 0; let deletedOutbox = 0
   const testDays = retentionDays(env, true)
   const days = retentionDays(env, false)
+  // Só terminal/teste vencido; fila viva (pendente/entregando/aguardando_*)
+  // nunca sai. dryRun conta sem apagar (conferência antes de executar).
+  const plan = []
   if (testDays > 0) {
-    deletedOutbox += (await env.DB.prepare("DELETE FROM outbox WHERE test=1 AND status IN ('confirmada','falhou','aguardando_destino') AND updated_at<?").bind(cut(testDays)).run()).meta?.changes || 0
-    deletedEvents += (await env.DB.prepare('DELETE FROM events WHERE test=1 AND received_at<?').bind(cut(testDays)).run()).meta?.changes || 0
+    plan.push(['outbox', "test=1 AND status IN ('confirmada','falhou','aguardando_destino') AND updated_at<?", cut(testDays)])
+    plan.push(['events', 'test=1 AND received_at<?', cut(testDays)])
   }
   if (days > 0) {
-    deletedOutbox += (await env.DB.prepare("DELETE FROM outbox WHERE test=0 AND status IN ('confirmada','falhou') AND updated_at<?").bind(cut(days)).run()).meta?.changes || 0
-    deletedEvents += (await env.DB.prepare("DELETE FROM events WHERE test=0 AND status IN ('executado','ignorado','bloqueado_sem_consentimento','rejeitado') AND received_at<?").bind(cut(days)).run()).meta?.changes || 0
+    plan.push(['outbox', "test=0 AND status IN ('confirmada','falhou') AND updated_at<?", cut(days)])
+    plan.push(['events', "test=0 AND status IN ('executado','ignorado','bloqueado_sem_consentimento','rejeitado','falhou_entrega') AND received_at<?", cut(days)])
   }
-  if (deletedEvents || deletedOutbox) logEvent('retention_purge', { deletedEvents, deletedOutbox })
-  return { deletedEvents, deletedOutbox, retentionDays: days, testRetentionDays: testDays }
+  let deletedEvents = 0; let deletedOutbox = 0
+  for (const [table, where, cutoff] of plan) {
+    if (dryRun) {
+      const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).bind(cutoff).first()
+      if (table === 'events') deletedEvents += row?.n || 0; else deletedOutbox += row?.n || 0
+    } else {
+      // Lotes de 1000 para não travar o D1 num expurgo grande.
+      for (;;) {
+        const res = await env.DB.prepare(
+          `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT 1000)`,
+        ).bind(cutoff).run()
+        const n = res.meta?.changes || 0
+        if (table === 'events') deletedEvents += n; else deletedOutbox += n
+        if (n < 1000) break
+      }
+    }
+  }
+  if (!dryRun) {
+    try {
+      await env.DB.prepare('DELETE FROM rate_limits WHERE window_start<?')
+        .bind(Math.floor(now.getTime() / 1000) - 3600).run()
+    } catch { /* tabela pode não existir em D1 legado */ }
+  }
+  if (!dryRun && (deletedEvents || deletedOutbox)) logEvent('retention_purge', { deletedEvents, deletedOutbox })
+  return { deletedEvents, deletedOutbox, retentionDays: days, testRetentionDays: testDays, dryRun }
 }
 async function getSetting(env, key) {
   const row = await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first()
@@ -363,6 +431,68 @@ export function computeBackoffMs(attempt) {
 //   sem ele, ao fallback PROD de bindings/secrets do próprio Worker (deploy
 //   aprovado pelo dono da conta, sem exigir a chave do navegador).
 // Ação real nunca cai no destino dev, e teste nunca cai em produção.
+// --- SSRF / DNS rebinding (mitigação testável) ---
+// Worker não resolve DNS de forma confiável antes do fetch, então a defesa é
+// em camadas: (1) URL pública validada na config E de novo na entrega;
+// (2) redirect manual (3xx não é seguido); (3) allowlist de hosts de destino
+// (BRIDGE_ALLOWED_DESTINATION_HOSTS) quando configurada — e obrigatória em
+// dev (BRIDGE_ENVIRONMENT=dev) para destino sem service binding;
+// (4) service bindings Worker→Worker preferidos (sem DNS público).
+export function isPrivateHost(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/\.$/, '')
+  const bare = host.replace(/^\[|\]$/g, '')
+  if (!host || host === 'localhost' || host.endsWith('.localhost')) return true
+  if (host === 'metadata.google.internal' || /\.(local|internal|home|lan|intranet|corp)$/.test(host)) return true
+  const v4 = bare.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])]
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254)
+      || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+      || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19))
+      || (a === 192 && b === 0) || a >= 224
+  }
+  if (bare.includes(':')) {
+    const mappedHex = bare.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
+    const mappedV4 = bare.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)?.[1]
+      || (mappedHex ? [parseInt(mappedHex[1], 16) >> 8, parseInt(mappedHex[1], 16) & 255, parseInt(mappedHex[2], 16) >> 8, parseInt(mappedHex[2], 16) & 255].join('.') : '')
+    if (mappedV4) return isPrivateHost(mappedV4)
+    return bare === '::1' || bare === '::' || /^fe[89ab][0-9a-f]:/.test(bare)
+      || /^f[cd][0-9a-f]{2}:/.test(bare) || /^ff[0-9a-f]{2}:/.test(bare)
+      || bare.startsWith('2001:db8:') || bare.startsWith('64:ff9b:') && isPrivateHost(bare.slice(8))
+  }
+  return false
+}
+export function validateDestinationUrl(value) {
+  let parsed
+  try { parsed = new URL(String(value || '')) } catch { return { ok: false, error: 'URL inválida.' } }
+  const host = parsed.hostname.toLowerCase()
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) return { ok: false, error: 'URL com credencial/query/fragmento.' }
+  if (host === 'localhost') {
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? { ok: true, url: parsed, host, localhost: true } : { ok: false, error: 'Protocolo inválido.' }
+  }
+  if (parsed.protocol !== 'https:') return { ok: false, error: 'Destino precisa ser HTTPS.' }
+  if (isPrivateHost(host)) return { ok: false, error: 'Destino privado/metadata recusado (SSRF).' }
+  return { ok: true, url: parsed, host, localhost: false }
+}
+export const SERVICE_BINDING_HOSTS = new Set([
+  'mova-connect.jotav031501.workers.dev',
+  'mova-connect-bridge-dev.jotav031501.workers.dev',
+  'mova-gestao-bridge-dev.jotav031501.workers.dev',
+])
+export function allowedDestinationHosts(env) {
+  return String(env?.BRIDGE_ALLOWED_DESTINATION_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)
+}
+export function isDestinationHostAllowed(env, host) {
+  const h = String(host || '').toLowerCase()
+  if (SERVICE_BINDING_HOSTS.has(h)) return true
+  const list = allowedDestinationHosts(env)
+  if (list.length > 0) return list.includes(h) || list.some((p) => p.startsWith('*.') && h.endsWith(p.slice(1)))
+  // Sem allowlist: dev é fail-closed (anti DNS-rebinding); fora de dev mantém
+  // compatibilidade, mas a URL pública continua validada e sem redirect.
+  return String(env?.BRIDGE_ENVIRONMENT || '') !== 'dev'
+}
+
 export async function destinationConfig(env, destination, { test = false } = {}) {
   const suffix = destination.toUpperCase()
   if (test) {
@@ -430,6 +560,13 @@ export async function attemptDelivery(env, action, fetchFn = fetch) {
         : 'Destino ainda não configurado: ação aguardando, nada foi enviado.', now)
     return 'aguardando_destino'
   }
+  const destCheck = validateDestinationUrl(url)
+  if (!destCheck.ok || !isDestinationHostAllowed(env, destCheck.host)) {
+    await finish("UPDATE outbox SET status='falhou',last_error=?,claim_token=NULL,claim_expires_at=NULL,updated_at=?",
+      'Destino recusado pela política SSRF/allowlist; nada foi entregue.', nowIso())
+    logEvent('delivery_destination_refused', { destination: action.destination, test: Boolean(action.test) })
+    return 'falhou'
+  }
   const attempts = action.attempts + 1
   const body = JSON.stringify({
     id: action.id, type: action.action_id, workspaceId: action.workspace_id,
@@ -458,10 +595,12 @@ export async function attemptDelivery(env, action, fetchFn = fetch) {
       // pessoal e não é necessário para auditar a entrega.
       await finish("UPDATE outbox SET status='confirmada',attempts=?,next_attempt_at=NULL,last_error=NULL,result_json=?,claim_token=NULL,claim_expires_at=NULL,updated_at=?",
         attempts, JSON.stringify({ httpStatus: response.status }), nowIso())
+      await env.DB.prepare("UPDATE events SET status='executado' WHERE workspace_id=? AND external_id=? AND status='roteado'")
+        .bind(action.workspace_id, action.caused_by).run().catch(() => {})
       logEvent('delivery_confirmed', { destination: action.destination, test: Boolean(action.test) })
       return 'confirmada'
     }
-    const permanent = [400, 401, 403, 422].includes(response.status)
+    const permanent = [400, 401, 403, 422].includes(response.status) || (response.status >= 300 && response.status < 400)
     const failed = permanent || attempts >= action.max_attempts
     await finish('UPDATE outbox SET status=?,attempts=?,next_attempt_at=?,last_error=?,claim_token=NULL,claim_expires_at=NULL,updated_at=?',
       failed ? 'falhou' : 'aguardando_retry', attempts,
@@ -515,7 +654,7 @@ function outboxRow(row) {
 }
 
 async function handleWebhook(request, env, source) {
-  if (rateLimited(request, 'webhook', 120)) return tooMany(request)
+  if (await checkRateLimit(env, request, 'webhook', 120)) return tooMany(request)
   const raw = await readBody(request)
   const input = parseJson(raw)
   const testMode = request.headers.get('x-mova-test') === '1' || input.simulated === true
@@ -577,7 +716,9 @@ async function handleWebhook(request, env, source) {
   const needsConsent = CONSENT_EVENTS.has(envelope.type) || rule?.actionId === 'connect.enviar_mensagem'
 
   if (needsConsent && !consentGiven) {
-    const reason = 'Bloqueado por LGPD: comunicação sem consentimento ou sem base legal conhecida + finalidade registradas.'
+    const reason = isOptedOut(envelope.data)
+      ? 'Bloqueado por LGPD: contato descadastrado/bloqueado (descadastrado=true atravessa a minimização).'
+      : 'Bloqueado por LGPD: comunicação sem consentimento ou sem base legal canônica + finalidade registradas.'
     await env.DB.prepare(`INSERT OR IGNORE INTO events
       (id,external_id,workspace_id,type,source,status,payload_json,result_json,reason,rule_id,action_id,destination,test,occurred_at,received_at)
       VALUES (?,?,?,?,?,'bloqueado_sem_consentimento',?,NULL,?,?,?,?,?,?,?)`)
@@ -661,7 +802,7 @@ async function handle(request, env) {
   await ensureSchema(env)
 
   if (path === '/' || path === '/health') {
-    if (rateLimited(request, 'health', 120)) return tooMany(request)
+    if (await checkRateLimit(env, request, 'health', 120)) return tooMany(request)
     const claimed = await getSetting(env, 'admin_key_hash')
     if (!(await isAdmin(request, env))) {
       return json(request, { ok: true, service: 'mova-flow-bridge', version: VERSION, status: 'no_ar', claimed: Boolean(claimed) })
@@ -682,6 +823,7 @@ async function handle(request, env) {
     return json(request, {
       ok: true, service: 'mova-flow-bridge', version: VERSION, status: 'no_ar',
       claimed: Boolean(claimed), destinationsConfigured: destinations, devDestinationsConfigured: devDestinations,
+      policy: { workspaceAllowlistConfigured: allowedWorkspaces(env).length > 0, allowAnyWorkspace: String(env?.BRIDGE_ALLOW_ANY_WORKSPACE || '') === '1', destinationHostAllowlistConfigured: allowedDestinationHosts(env).length > 0, environment: String(env?.BRIDGE_ENVIRONMENT || 'nao_definido'), retentionDays: retentionDays(env), testRetentionDays: retentionDays(env, true) },
       counters: {
         events: events?.n || 0, testEvents: events?.tests || 0, rules: rules?.n || 0,
         outbox: outbox?.n || 0, waitingDestination: outbox?.waiting || 0, delivered: outbox?.delivered || 0,
@@ -694,7 +836,7 @@ async function handle(request, env) {
     return json(request, { ok: true, claimed: Boolean(await getSetting(env, 'admin_key_hash')) })
   }
   if (path === '/setup/claim' && request.method === 'POST') {
-    if (rateLimited(request, 'claim', 10)) return tooMany(request)
+    if (await checkRateLimit(env, request, 'claim', 10)) return tooMany(request)
     const body = parseJson(await readBody(request))
     if (typeof body.keyHash !== 'string' || !/^[a-f0-9]{64}$/.test(body.keyHash)) {
       return json(request, { ok: false, error: 'keyHash inválido.' }, 400)
@@ -709,7 +851,7 @@ async function handle(request, env) {
   if (webhook && request.method === 'POST') return handleWebhook(request, env, webhook[1])
 
   // Daqui para baixo: gestão da ponte, só com a chave de acesso.
-  if (rateLimited(request, 'admin', 300)) return tooMany(request)
+  if (await checkRateLimit(env, request, 'admin', 300)) return tooMany(request)
   if (!(await isAdmin(request, env))) {
     return json(request, { ok: false, error: 'Chave de acesso da ponte ausente ou inválida.' }, 401)
   }
@@ -794,22 +936,9 @@ async function handle(request, env) {
       if (typeof item.destinationUrl === 'string') {
         const value = item.destinationUrl.trim()
         if (value) {
-          let parsed
-          try { parsed = new URL(value) } catch { return json(request, { ok: false, error: `URL de destino inválida para ${d}.` }, 400) }
-          const host = parsed.hostname.toLowerCase()
-          // IPv6 literal: hostname vem como [::1]. Recusa loopback, nao
-          // especificado, link-local fe80::/10, ULA fc00::/7 e IPv4 mapeado
-          // privado (::ffff:127.0.0.1) — homologacao 2026-12-15.
-          const bare = host.replace(/^\[|\]$/g, '')
-          const mappedHex = bare.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
-          const mappedV4 = bare.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)?.[1]
-            || (mappedHex ? [parseInt(mappedHex[1], 16) >> 8, parseInt(mappedHex[1], 16) & 255, parseInt(mappedHex[2], 16) >> 8, parseInt(mappedHex[2], 16) & 255].join('.') : '')
-          const privateV4 = (h) => /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(h)
-          const privateHost = host === 'metadata.google.internal' || privateV4(host) || privateV4(mappedV4)
-            || bare === '::1' || bare === '::' || /^fe[89ab][0-9a-f]:/.test(bare) || /^f[cd][0-9a-f]{2}:/.test(bare)
-            || host.endsWith('.local') || host.endsWith('.internal')
-          if ((parsed.protocol !== 'https:' && host !== 'localhost') || parsed.username || parsed.password || parsed.search || parsed.hash || (privateHost && host !== 'localhost')) {
-            return json(request, { ok: false, error: `URL de destino de ${d} precisa ser HTTPS pública, sem credencial/query.` }, 400)
+          const check = validateDestinationUrl(value)
+          if (!check.ok || !isDestinationHostAllowed(env, check.host)) {
+            return json(request, { ok: false, error: `URL de destino de ${d} recusada: precisa ser HTTPS pública permitida, sem credencial/query (SSRF/allowlist).` }, 400)
           }
           await setSetting(env, `destination_url_${d}`, value.replace(/\/$/, ''))
         } else await deleteSetting(env, `destination_url_${d}`)
@@ -828,7 +957,8 @@ async function handle(request, env) {
     return json(request, { ok: true, message: 'Chave de acesso trocada.' })
   }
   if (path === '/admin/retention/run' && request.method === 'POST') {
-    return json(request, { ok: true, ...(await purgeExpired(env)) })
+    const dryRun = url.searchParams.get('dry_run') === '1'
+    return json(request, { ok: true, ...(await purgeExpired(env, new Date(), { dryRun })) })
   }
   if (path === '/admin/test-data' && request.method === 'DELETE') {
     const events = await env.DB.prepare('DELETE FROM events WHERE test=1').run()

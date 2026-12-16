@@ -17,3 +17,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_events_workspace_external ON events(worksp
 CREATE UNIQUE INDEX IF NOT EXISTS idx_outbox_idempotency ON outbox(idempotency_key);
 CREATE INDEX IF NOT EXISTS idx_events_received ON events(received_at DESC);
 CREATE INDEX IF NOT EXISTS idx_outbox_due ON outbox(status, next_attempt_at);
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket TEXT NOT NULL, ip_hash TEXT NOT NULL, window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (bucket, ip_hash, window_start));

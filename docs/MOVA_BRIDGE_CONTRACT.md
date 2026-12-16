@@ -162,6 +162,11 @@ máximo de 200); na versão real, fica no servidor, por workspace, com retençã
   identificador do contato bastam na maioria dos casos — não copiar a base de contatos
   do Connect para o Flow nem os dados financeiros do Gestão para o Connect.
 - `email.falhou` e descadastro devem parar novas tentativas para aquele endereço/canal.
+- **Contrato canônico (P1 15/12/2026):** `descadastrado=true` (ou sinônimos
+  `opt_out`/`unsubscribed`/`bloqueado`) atravessa a minimização e bloqueia na
+  Ponte; `base_legal` só atravessa na forma canônica que o Connect reconhece
+  (`execucao_contrato`, não `execucao_de_contrato`). Ver
+  `docs/P1_FLOW_PONTE_2026-12-15.md`.
 - Permissões por produto e por perfil (no Gestão: Administrador, Supervisor,
   Funcionário; RH/folha restrito) continuam valendo: a ponte age com o escopo da
   integração, não com acesso total disfarçado.

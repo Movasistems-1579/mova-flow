@@ -82,7 +82,9 @@ export default {
       const existing = await env.DB.prepare('SELECT * FROM actions_received WHERE id=?').bind(action.id).first()
       if (existing) return json({ ok: true, duplicate: true, status: existing.status, message: 'Ação duplicada ignorada por idempotência.' })
       const evento = action.data?.evento || {}
-      const consent = evento.consentimento === true || (['execucao_de_contrato','execucao_contrato','legitimo_interesse','consentimento'].includes(String(evento.base_legal||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s-]+/g,'_')) && typeof evento.finalidade === 'string' && evento.finalidade.trim().length >= 3)
+      // Contrato canônico P1: só bases que o Connect reconhece; descadastrado bloqueia.
+      const optedOut = evento.descadastrado === true || evento.opt_out === true || evento.unsubscribed === true || evento.bloqueado === true
+      const consent = !optedOut && (evento.consentimento === true || (['execucao_contrato','procedimentos_preliminares_contrato','obrigacao_legal','exercicio_direitos','legitimo_interesse','consentimento'].includes(String(evento.base_legal||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s-]+/g,'_')) && typeof evento.finalidade === 'string' && evento.finalidade.trim().length >= 3))
       let status
       if (side === 'connect' && action.type === 'connect.enviar_mensagem' && !consent) {
         status = 'bloqueado_sem_consentimento'
