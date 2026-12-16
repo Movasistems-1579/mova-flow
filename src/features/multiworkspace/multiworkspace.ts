@@ -1,4 +1,4 @@
-// MOVA Flow multiworkspace (Missão 3, dev local) — núcleo genérico, puro e
+// MOVA Flow multiworkspace (Missões 3-4, dev local) — núcleo genérico, puro e
 // testável. Produto para qualquer negócio: workspaces independentes, fluxos
 // com gatilho/condições/ações, histórico/logs, reexecução, webhooks,
 // conectores com credencial só por referência, permissões e limites de plano.
@@ -25,10 +25,11 @@ export type Permission =
   | 'workspace:read' | 'workspace:update' | 'workspace:delete' | 'workspace:export'
   | 'members:read' | 'members:manage' | 'flows:read' | 'flows:write' | 'flows:run'
   | 'executions:read' | 'connectors:read' | 'connectors:write' | 'audit:read'
+  | 'integrations:read' | 'integrations:write'
 const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
-  owner: ['workspace:read', 'workspace:update', 'workspace:delete', 'workspace:export', 'members:read', 'members:manage', 'flows:read', 'flows:write', 'flows:run', 'executions:read', 'connectors:read', 'connectors:write', 'audit:read'],
-  admin: ['workspace:read', 'workspace:update', 'workspace:export', 'members:read', 'members:manage', 'flows:read', 'flows:write', 'flows:run', 'executions:read', 'connectors:read', 'connectors:write', 'audit:read'],
-  editor: ['workspace:read', 'members:read', 'flows:read', 'flows:write', 'flows:run', 'executions:read', 'connectors:read'],
+  owner: ['workspace:read', 'workspace:update', 'workspace:delete', 'workspace:export', 'members:read', 'members:manage', 'flows:read', 'flows:write', 'flows:run', 'executions:read', 'connectors:read', 'connectors:write', 'audit:read', 'integrations:read', 'integrations:write'],
+  admin: ['workspace:read', 'workspace:update', 'workspace:export', 'members:read', 'members:manage', 'flows:read', 'flows:write', 'flows:run', 'executions:read', 'connectors:read', 'connectors:write', 'audit:read', 'integrations:read', 'integrations:write'],
+  editor: ['workspace:read', 'members:read', 'flows:read', 'flows:write', 'flows:run', 'executions:read', 'connectors:read', 'integrations:read'],
   operator: ['workspace:read', 'flows:read', 'flows:run', 'executions:read'],
   viewer: ['workspace:read', 'flows:read', 'executions:read'],
 }
@@ -36,7 +37,8 @@ export function can(role: Role, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role]?.includes(permission) ?? false
 }
 
-export interface Session { userId: string; workspaceId: string; role: Role; expiresAt: string }
+export interface Session { userId: string; workspaceId: string; role: Role; expiresAt: string; sessionId?: string }
+export interface RevokedSession { sessionId: string; workspaceId: string; userId: string; revokedAt: string }
 export interface Workspace {
   id: string; name: string; slug: string; ownerId: string; plan: PlanId
   createdAt: string; updatedAt: string
@@ -60,6 +62,15 @@ export interface Connector {
   id: string; workspaceId: string; name: string; kind: string
   // Só referência opaca ao cofre (ex.: "vault:connectors/abc") + dica mascarada.
   credentialRef: string; credentialHint: string; createdAt: string
+}
+export type IntegrationKind = 'gestao' | 'connect' | 'webhook' | 'connector' | 'generic'
+export type IntegrationStatus = 'configurada' | 'pausada' | 'erro'
+export interface Integration {
+  id: string; workspaceId: string; name: string; kind: IntegrationKind
+  status: IntegrationStatus
+  connectorId: string | null
+  config: Record<string, unknown>
+  createdAt: string; updatedAt: string
 }
 export type ExecutionStatus = 'succeeded' | 'failed' | 'skipped_conditions' | 'blocked_lgpd'
 export interface ExecutionLog { at: string; level: 'info' | 'warn' | 'error'; message: string; data?: unknown }
@@ -263,6 +274,7 @@ function slugify(name: string): string {
 export interface StoreSnapshot {
   workspaces: Workspace[]; members: Member[]; flows: FlowDef[]
   connectors: Connector[]; executions: Execution[]; audit: AuditEntry[]
+  integrations?: Integration[]; revokedSessions?: RevokedSession[]
 }
 
 export class MultiworkspaceStore {
@@ -271,6 +283,8 @@ export class MultiworkspaceStore {
   private flows = new Map<string, FlowDef>()
   private connectors = new Map<string, Connector>()
   private executions = new Map<string, Execution>()
+  private integrations = new Map<string, Integration>()
+  private revokedSessions: RevokedSession[] = []
   private audit: AuditEntry[] = []
   private rate = new Map<string, number>()
 
@@ -280,13 +294,17 @@ export class MultiworkspaceStore {
     for (const f of snapshot?.flows ?? []) this.flows.set(f.id, f)
     for (const c of snapshot?.connectors ?? []) this.connectors.set(c.id, c)
     for (const e of snapshot?.executions ?? []) this.executions.set(e.id, e)
+    for (const i of snapshot?.integrations ?? []) this.integrations.set(i.id, i)
+    this.revokedSessions = [...(snapshot?.revokedSessions ?? [])]
     this.audit = [...(snapshot?.audit ?? [])]
   }
   snapshot(): StoreSnapshot {
     return structuredClone({
       workspaces: [...this.workspaces.values()], members: this.members,
       flows: [...this.flows.values()], connectors: [...this.connectors.values()],
-      executions: [...this.executions.values()], audit: this.audit,
+      executions: [...this.executions.values()],
+      integrations: [...this.integrations.values()], revokedSessions: this.revokedSessions,
+      audit: this.audit,
     })
   }
 
@@ -312,6 +330,9 @@ export class MultiworkspaceStore {
       || Number.isNaN(Date.parse(session.expiresAt)) || Date.parse(session.expiresAt) <= Date.now()) {
       throw new FlowError('unauthorized', 'Sessão expirada ou inválida.')
     }
+    if (session.sessionId && this.revokedSessions.some((r) => r.sessionId === session.sessionId)) {
+      throw new FlowError('unauthorized', 'Sessão revogada (logout ou remoção). Entre de novo.')
+    }
     const workspace = this.workspaces.get(session.workspaceId)
     const member = this.members.find((m) => m.workspaceId === session.workspaceId && m.userId === session.userId)
     if (!workspace || !member) throw notFound()
@@ -322,7 +343,25 @@ export class MultiworkspaceStore {
   sessionFor(userId: string, workspaceId: string, ttlMs = 8 * 3600 * 1000): Session {
     const member = this.members.find((m) => m.workspaceId === workspaceId && m.userId === userId)
     if (!member || !this.workspaces.has(workspaceId)) throw notFound()
-    return { userId, workspaceId, role: member.role, expiresAt: new Date(Date.now() + ttlMs).toISOString() }
+    return { userId, workspaceId, role: member.role, sessionId: newId('sess'), expiresAt: new Date(Date.now() + ttlMs).toISOString() }
+  }
+
+  /** Logout/revogação: a sessão deixa de valer mesmo antes de expirar. */
+  revokeSession(session: Session): void {
+    this.authorize(session, 'workspace:read')
+    if (!session.sessionId) throw new FlowError('validation', 'Sessão sem identificador revogável.')
+    if (!this.revokedSessions.some((r) => r.sessionId === session.sessionId)) {
+      this.revokedSessions.push({
+        sessionId: session.sessionId, workspaceId: session.workspaceId,
+        userId: session.userId, revokedAt: nowIso(),
+      })
+    }
+    this.logAudit(session.workspaceId, session.userId, 'session.revoked', session.sessionId)
+  }
+  private actorRole(session: Session): Role {
+    const member = this.members.find((m) => m.workspaceId === session.workspaceId && m.userId === session.userId)
+    if (!member) throw notFound()
+    return member.role
   }
 
   createWorkspace(ownerId: string, name: string, plan: PlanId = 'inicial'): Workspace {
@@ -357,7 +396,7 @@ export class MultiworkspaceStore {
     this.logAudit(ws.id, session.userId, 'workspace.renamed', ws.id)
     return structuredClone(ws)
   }
-  usage(session: Session): { plan: PlanId; limits: PlanLimits; membros: number; fluxos: number; conectores: number; execucoesMes: number } {
+  usage(session: Session): { plan: PlanId; limits: PlanLimits; membros: number; fluxos: number; conectores: number; integracoes: number; execucoesMes: number } {
     const ws = this.authorize(session, 'workspace:read')
     const month = nowIso().slice(0, 7)
     return {
@@ -365,6 +404,7 @@ export class MultiworkspaceStore {
       membros: this.members.filter((m) => m.workspaceId === ws.id).length,
       fluxos: [...this.flows.values()].filter((f) => f.workspaceId === ws.id).length,
       conectores: [...this.connectors.values()].filter((c) => c.workspaceId === ws.id).length,
+      integracoes: [...this.integrations.values()].filter((i) => i.workspaceId === ws.id).length,
       execucoesMes: [...this.executions.values()].filter((e) => e.workspaceId === ws.id && e.startedAt.startsWith(month)).length,
     }
   }
@@ -377,6 +417,8 @@ export class MultiworkspaceStore {
     const ws = this.authorize(session, 'members:manage')
     if (!userId || !ROLE_PERMISSIONS[role]) throw new FlowError('validation', 'Membro/papel inválido.')
     if (role === 'owner') throw new FlowError('validation', 'Dono não se cria por convite; transferência é fluxo próprio.')
+    // Anti-escalação (Missão 4): admin não cria outro admin; só o dono.
+    if (role === 'admin' && this.actorRole(session) !== 'owner') throw forbidden()
     if (this.members.some((m) => m.workspaceId === ws.id && m.userId === userId)) {
       throw new FlowError('conflict', 'Usuário já é membro deste workspace.')
     }
@@ -388,11 +430,26 @@ export class MultiworkspaceStore {
     this.logAudit(ws.id, session.userId, 'member.added', userId)
     return structuredClone(member)
   }
+  changeMemberRole(session: Session, userId: string, role: Role): Member {
+    const ws = this.authorize(session, 'members:manage')
+    if (!ROLE_PERMISSIONS[role] || role === 'owner') {
+      throw new FlowError('validation', 'Papel inválido; dono só por transferência própria.')
+    }
+    const target = this.members.find((m) => m.workspaceId === ws.id && m.userId === userId)
+    if (!target) throw notFound()
+    if (target.role === 'owner') throw new FlowError('validation', 'O papel do dono não muda por aqui.')
+    // Promover a admin ou mexer em admin: só o dono (anti-escalação).
+    if ((role === 'admin' || target.role === 'admin') && this.actorRole(session) !== 'owner') throw forbidden()
+    target.role = role
+    this.logAudit(ws.id, session.userId, 'member.role_changed', userId)
+    return structuredClone(target)
+  }
   removeMember(session: Session, userId: string): void {
     const ws = this.authorize(session, 'members:manage')
     const target = this.members.find((m) => m.workspaceId === ws.id && m.userId === userId)
     if (!target) throw notFound()
     if (target.role === 'owner') throw new FlowError('validation', 'O dono não pode ser removido.')
+    if (target.role === 'admin' && this.actorRole(session) !== 'owner' && session.userId !== userId) throw forbidden()
     this.members = this.members.filter((m) => m !== target)
     this.logAudit(ws.id, session.userId, 'member.removed', userId)
   }
@@ -453,6 +510,13 @@ export class MultiworkspaceStore {
     const flow = this.flowIn(session, flowId, 'flows:write')
     const next = { ...flow, ...structuredClone(patch) }
     this.validateFlowInput(next)
+    // Mesmo guarda da criação (Missão 4): editar não injeta conector alheio.
+    for (const a of next.actions) {
+      if (a.type === 'connector') {
+        const connector = this.connectors.get(String(a.config.connectorId))
+        if (!connector || connector.workspaceId !== flow.workspaceId) throw notFound()
+      }
+    }
     Object.assign(flow, next, { updatedAt: nowIso(), version: flow.version + 1 })
     this.logAudit(flow.workspaceId, session.userId, 'flow.updated', flow.id)
     return structuredClone(flow)
@@ -500,6 +564,85 @@ export class MultiworkspaceStore {
     if (!connector || connector.workspaceId !== ws.id) throw notFound()
     this.connectors.delete(connectorId)
     this.logAudit(ws.id, session.userId, 'connector.deleted', connectorId)
+  }
+  getConnector(session: Session, connectorId: string): Connector {
+    const ws = this.authorize(session, 'connectors:read')
+    const connector = this.connectors.get(connectorId)
+    if (!connector || connector.workspaceId !== ws.id) throw notFound()
+    return structuredClone(connector)
+  }
+  /** Rotação de credencial: troca só a referência de cofre, auditada. */
+  rotateConnectorCredential(session: Session, connectorId: string, credentialRef: string, credentialHint?: string): Connector {
+    const ws = this.authorize(session, 'connectors:write')
+    const connector = this.connectors.get(connectorId)
+    if (!connector || connector.workspaceId !== ws.id) throw notFound()
+    if (!/^(vault|secret-manager|kms):[A-Za-z0-9/_.\-]{3,200}$/.test(credentialRef || '')) {
+      throw new FlowError('validation', 'credentialRef precisa ser referência de cofre (vault:…), nunca o segredo.')
+    }
+    assertNoSecrets({ hint: credentialHint || '' })
+    connector.credentialRef = credentialRef
+    if (credentialHint !== undefined) connector.credentialHint = String(credentialHint || '••••').slice(0, 40)
+    this.logAudit(ws.id, session.userId, 'connector.credential_rotated', connector.id)
+    return structuredClone(connector)
+  }
+
+  // --- Integrações genéricas por workspace (Missão 4) ----------------------
+  // Gestão/Connect são integrações do produto genérico, não o limite dele.
+  // Config sem segredo; conector vinculado precisa ser do próprio tenant.
+  private validateIntegrationInput(ws: Workspace, input: { name: string; kind: IntegrationKind; connectorId?: string | null; config?: Record<string, unknown> }): void {
+    if (!String(input.name || '').trim() || input.name.length > 120) throw new FlowError('validation', 'Nome da integração inválido.')
+    if (!['gestao', 'connect', 'webhook', 'connector', 'generic'].includes(input.kind)) {
+      throw new FlowError('validation', 'Tipo de integração inválido.')
+    }
+    assertNoSecrets(input.config ?? {})
+    if (input.config && typeof input.config.url === 'string') validateWebhookUrl(input.config.url)
+    if (input.connectorId) {
+      const connector = this.connectors.get(input.connectorId)
+      if (!connector || connector.workspaceId !== ws.id) throw notFound()
+    }
+  }
+  createIntegration(session: Session, input: { name: string; kind: IntegrationKind; connectorId?: string | null; config?: Record<string, unknown> }): Integration {
+    const ws = this.authorize(session, 'integrations:write')
+    this.validateIntegrationInput(ws, input)
+    if ([...this.integrations.values()].filter((i) => i.workspaceId === ws.id).length >= PLAN_LIMITS[ws.plan].conectores) {
+      throw new FlowError('limit', 'Limite de integrações do plano atingido.')
+    }
+    const integration: Integration = {
+      id: newId('int'), workspaceId: ws.id, name: input.name.trim(), kind: input.kind,
+      status: 'configurada', connectorId: input.connectorId ?? null,
+      config: structuredClone(input.config ?? {}), createdAt: nowIso(), updatedAt: nowIso(),
+    }
+    this.integrations.set(integration.id, integration)
+    this.logAudit(ws.id, session.userId, 'integration.created', integration.id)
+    return structuredClone(integration)
+  }
+  private integrationIn(session: Session, integrationId: string, permission: Permission): Integration {
+    const ws = this.authorize(session, permission)
+    const integration = this.integrations.get(integrationId)
+    if (!integration || integration.workspaceId !== ws.id) throw notFound()
+    return integration
+  }
+  listIntegrations(session: Session): Integration[] {
+    const ws = this.authorize(session, 'integrations:read')
+    return [...this.integrations.values()].filter((i) => i.workspaceId === ws.id).map((i) => structuredClone(i))
+  }
+  getIntegration(session: Session, integrationId: string): Integration {
+    return structuredClone(this.integrationIn(session, integrationId, 'integrations:read'))
+  }
+  updateIntegration(session: Session, integrationId: string, patch: Partial<Pick<Integration, 'name' | 'status' | 'connectorId' | 'config'>>): Integration {
+    const integration = this.integrationIn(session, integrationId, 'integrations:write')
+    const ws = this.workspaces.get(integration.workspaceId)!
+    const next = { ...integration, ...structuredClone(patch) }
+    if (!['configurada', 'pausada', 'erro'].includes(next.status)) throw new FlowError('validation', 'Status de integração inválido.')
+    this.validateIntegrationInput(ws, next)
+    Object.assign(integration, next, { updatedAt: nowIso() })
+    this.logAudit(integration.workspaceId, session.userId, 'integration.updated', integration.id)
+    return structuredClone(integration)
+  }
+  deleteIntegration(session: Session, integrationId: string): void {
+    const integration = this.integrationIn(session, integrationId, 'integrations:write')
+    this.integrations.delete(integrationId)
+    this.logAudit(integration.workspaceId, session.userId, 'integration.deleted', integrationId)
   }
 
   private checkRate(workspaceId: string, bucket: string, limit: number): void {
@@ -614,6 +757,7 @@ export class MultiworkspaceStore {
       flows: [...this.flows.values()].filter((f) => f.workspaceId === ws.id),
       // Conectores vão só com referência/hint — segredo nunca existe aqui.
       connectors: [...this.connectors.values()].filter((c) => c.workspaceId === ws.id),
+      integrations: [...this.integrations.values()].filter((i) => i.workspaceId === ws.id),
       executions: [...this.executions.values()].filter((e) => e.workspaceId === ws.id),
       audit: this.audit.filter((a) => a.workspaceId === ws.id),
     }
@@ -626,6 +770,8 @@ export class MultiworkspaceStore {
     if (confirmationName !== ws.name) throw new FlowError('validation', 'Digite o nome exato do workspace para excluir.')
     for (const f of [...this.flows.values()]) if (f.workspaceId === ws.id) this.flows.delete(f.id)
     for (const c of [...this.connectors.values()]) if (c.workspaceId === ws.id) this.connectors.delete(c.id)
+    for (const i of [...this.integrations.values()]) if (i.workspaceId === ws.id) this.integrations.delete(i.id)
+    this.revokedSessions = this.revokedSessions.filter((r) => r.workspaceId !== ws.id)
     for (const e of [...this.executions.values()]) if (e.workspaceId === ws.id) this.executions.delete(e.id)
     this.members = this.members.filter((m) => m.workspaceId !== ws.id)
     this.workspaces.delete(ws.id)
@@ -642,4 +788,64 @@ export class MultiworkspaceStore {
     if (!dryRun && expired.length) this.logAudit(ws.id, session.userId, 'executions.purged', String(expired.length))
     return { candidates: expired.length, deleted: dryRun ? 0 : expired.length, dryRun }
   }
+}
+
+// --- Persistência local com integridade (Missão 4) --------------------------
+// Formato versionado + checksum: adulteração/corrupção do armazenamento
+// local é recusada em vez de carregar estado parcial ou de outro tenant.
+// Registros órfãos (workspace inexistente) e segredo em claro também
+// recusam a carga inteira (fail-closed). Backend futuro replica a regra
+// com FK/RLS; aqui é a fronteira do dev local.
+export interface PersistedStore {
+  app: 'mova-flow'; kind: 'multiworkspace-store'; version: 2
+  savedAt: string; checksum: string; snapshot: StoreSnapshot
+}
+export function serializeStore(store: MultiworkspaceStore): string {
+  const snapshot = store.snapshot()
+  const persisted: PersistedStore = {
+    app: 'mova-flow', kind: 'multiworkspace-store', version: 2,
+    savedAt: nowIso(), checksum: chainHash(JSON.stringify(snapshot)), snapshot,
+  }
+  return JSON.stringify(persisted)
+}
+export function deserializeStore(raw: string): MultiworkspaceStore {
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) } catch { throw new FlowError('validation', 'Armazenamento local corrompido (JSON inválido).') }
+  // Compatibilidade: formato da Missão 3 (snapshot cru) ainda carrega,
+  // passando pela mesma validação de integridade referencial abaixo.
+  const isPersisted = Boolean(parsed) && typeof parsed === 'object'
+    && (parsed as PersistedStore).kind === 'multiworkspace-store'
+  const snapshot = (isPersisted ? (parsed as PersistedStore).snapshot : parsed) as StoreSnapshot
+  if (isPersisted) {
+    const p = parsed as PersistedStore
+    if (p.version !== 2 || chainHash(JSON.stringify(p.snapshot)) !== p.checksum) {
+      throw new FlowError('validation', 'Armazenamento local adulterado ou de versão desconhecida; carga recusada.')
+    }
+  }
+  if (!snapshot || !Array.isArray(snapshot.workspaces) || !Array.isArray(snapshot.members)) {
+    throw new FlowError('validation', 'Armazenamento local sem estrutura de workspaces; carga recusada.')
+  }
+  const wsIds = new Set(snapshot.workspaces.map((w) => w.id))
+  const orphans = [
+    ...(snapshot.members ?? []), ...(snapshot.flows ?? []),
+    ...(snapshot.connectors ?? []), ...(snapshot.executions ?? []),
+    ...(snapshot.integrations ?? []),
+  ].filter((r) => !wsIds.has(r.workspaceId))
+  if (orphans.length) {
+    throw new FlowError('validation', 'Armazenamento local com registros de workspace inexistente; carga recusada.')
+  }
+  assertNoSecrets(snapshot.flows ?? [])
+  assertNoSecrets(snapshot.integrations ?? [])
+  for (const c of snapshot.connectors ?? []) {
+    if (!/^(vault|secret-manager|kms):/.test(c.credentialRef || '')) {
+      throw new FlowError('validation', 'Conector persistido sem referência de cofre; carga recusada.')
+    }
+  }
+  const store = new MultiworkspaceStore(snapshot)
+  for (const ws of snapshot.workspaces) {
+    if (!store.verifyAuditChain(ws.id)) {
+      throw new FlowError('validation', 'Auditoria persistida não confere (cadeia quebrada); carga recusada.')
+    }
+  }
+  return store
 }

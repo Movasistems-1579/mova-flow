@@ -106,14 +106,14 @@ test('ponte ponta a ponta: Gestão→Connect, Connect→Gestão, duplicado e con
   assert.equal(body.duplicate, true)
 
   const lead = envelope('contato.novo_lead', 'connect',
-    { nome: 'Lead Teste', origem: 'teste', consentimento: true }, 'evt_teste_connect_1')
+    { nome: 'Lead Teste', origem_consentimento: 'teste', consentimento: true }, 'evt_teste_connect_1')
   res = await postTest(env, key, 'connect', lead)
   body = await res.json()
   assert.equal(body.outbox.actionId, 'gestao.criar_orcamento_rascunho')
   assert.equal(body.outbox.destination, 'gestao')
 
   const noConsent = envelope('contato.novo_lead', 'connect',
-    { nome: 'Sem Consentimento', origem: 'teste', consentimento: false }, 'evt_teste_sem_consentimento')
+    { nome: 'Sem Consentimento', origem_consentimento: 'teste', consentimento: false }, 'evt_teste_sem_consentimento')
   res = await postTest(env, key, 'connect', noConsent)
   body = await res.json()
   assert.equal(body.blocked, true)
@@ -260,7 +260,7 @@ test('produção do Connect: real entrega ao destino PROD, teste continua no dev
   assert.equal(receivedProd.length, 1)
 
   const health = await (await worker.fetch(new Request('https://bridge.test/health', { headers: { authorization: 'Bearer chave-de-teste-local' } }), env)).json()
-  assert.equal(health.version, '0.17.0-dev')
+  assert.equal(health.version, '0.18.0-dev')
   assert.equal(health.destinationsConfigured.connect, true)
   assert.equal(health.devDestinationsConfigured.connect, true)
 })

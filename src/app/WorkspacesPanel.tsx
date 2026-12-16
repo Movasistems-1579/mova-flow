@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import {
-  MultiworkspaceStore, PLAN_LIMITS,
-  type ActionType, type ConditionOperator, type PlanId, type Role, type TriggerType,
+  MultiworkspaceStore, PLAN_LIMITS, deserializeStore, serializeStore,
+  type ActionType, type ConditionOperator, type IntegrationKind, type PlanId, type Role, type TriggerType,
 } from '../features/multiworkspace/multiworkspace.ts'
 
-// Painel multiworkspace (Missão 3, dev local): workspaces independentes com
+// Painel multiworkspace (Missões 3-4, dev local): workspaces independentes com
 // fluxos, histórico e limites — guardado só neste navegador, sem login,
 // sem servidor e sem envio. A Ponte MOVA segue sendo a integração específica
 // Gestão↔Connect; aqui é o produto genérico para qualquer negócio.
@@ -13,7 +13,7 @@ const OWNER_ID = 'usuario-local'
 function loadStore(): MultiworkspaceStore {
   try {
     const raw = localStorage.getItem(STORE_KEY)
-    if (raw) return new MultiworkspaceStore(JSON.parse(raw))
+    if (raw) return deserializeStore(raw) // integridade + compat. Missão 3
   } catch { /* recomeça vazio */ }
   const store = new MultiworkspaceStore()
   const ws = store.createWorkspace(OWNER_ID, 'Minha empresa', 'profissional')
@@ -31,7 +31,7 @@ function loadStore(): MultiworkspaceStore {
   return store
 }
 function persist(store: MultiworkspaceStore): void {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(store.snapshot())) } catch { /* sem persistência */ }
+  try { localStorage.setItem(STORE_KEY, serializeStore(store)) } catch { /* sem persistência */ }
 }
 const STATUS_LABEL: Record<string, string> = {
   succeeded: 'Concluída', failed: 'Falhou', skipped_conditions: 'Condições não atendidas', blocked_lgpd: 'Bloqueada (LGPD)',
@@ -55,6 +55,8 @@ export function WorkspacesPanel(props: { onNotice: (message: string) => void }) 
   const [memberRole, setMemberRole] = useState<Role>('viewer')
   const [connectorName, setConnectorName] = useState('')
   const [connectorRef, setConnectorRef] = useState('vault:connectors/')
+  const [integrationName, setIntegrationName] = useState('')
+  const [integrationKind, setIntegrationKind] = useState<IntegrationKind>('generic')
   void tick
 
   const workspaces = useMemo(() => store.listWorkspacesForUser(OWNER_ID), [store, tick])
@@ -66,6 +68,7 @@ export function WorkspacesPanel(props: { onNotice: (message: string) => void }) 
   const usage = session ? safe(() => store.usage(session), null) : null
   const members = session ? safe(() => store.listMembers(session), []) : []
   const connectors = session ? safe(() => store.listConnectors(session), []) : []
+  const integrations = session ? safe(() => store.listIntegrations(session), []) : []
 
   function act(fn: () => string): void {
     try {
@@ -154,7 +157,7 @@ export function WorkspacesPanel(props: { onNotice: (message: string) => void }) 
             <select id="ws-ativo" value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}>
               {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.plan}</option>)}
             </select></div>
-          {usage && <p className="muted small">Uso do plano {usage.plan}: {usage.fluxos}/{usage.limits.fluxos} fluxos · {usage.membros}/{usage.limits.membros} membros · {usage.conectores}/{usage.limits.conectores} conectores · {usage.execucoesMes}/{usage.limits.execucoesMes} execuções no mês · retenção {usage.limits.retencaoDias} dias.</p>}
+          {usage && <p className="muted small">Uso do plano {usage.plan}: {usage.fluxos}/{usage.limits.fluxos} fluxos · {usage.membros}/{usage.limits.membros} membros · {usage.conectores}/{usage.limits.conectores} conectores · {usage.integracoes} integrações · {usage.execucoesMes}/{usage.limits.execucoesMes} execuções no mês · retenção {usage.limits.retencaoDias} dias.</p>}
           <div className="field"><label htmlFor="ws-novo">Novo workspace (nasce vazio)</label>
             <input id="ws-novo" value={newWorkspace} onChange={(e) => setNewWorkspace(e.target.value)} placeholder="Ex.: Clínica, Loja, Distribuidora" /></div>
           <div className="field"><label htmlFor="ws-plano">Plano</label>
@@ -217,6 +220,16 @@ export function WorkspacesPanel(props: { onNotice: (message: string) => void }) 
           <div className="field"><label htmlFor="conn-ref">Referência da credencial</label>
             <input id="conn-ref" value={connectorRef} onChange={(e) => setConnectorRef(e.target.value)} /></div>
           <button type="button" className="btn" onClick={() => session && act(() => { store.createConnector(session, { name: connectorName, kind: 'http', credentialRef: connectorRef.trim() }); setConnectorName(''); return 'Conector criado com credencial por referência.' })}>Criar conector</button>
+          <p className="muted small">Integrações deste workspace: {integrations.map((i) => `${i.name} (${i.kind} · ${i.status})`).join(' · ') || 'nenhuma'} — Gestão/Connect entram aqui como integração, sem misturar empresas.</p>
+          <div className="field"><label htmlFor="int-nome">Nova integração</label>
+            <input id="int-nome" value={integrationName} onChange={(e) => setIntegrationName(e.target.value)} placeholder="Ex.: Gestão, Connect, CRM" /></div>
+          <div className="field"><label htmlFor="int-tipo">Tipo</label>
+            <select id="int-tipo" value={integrationKind} onChange={(e) => setIntegrationKind(e.target.value as IntegrationKind)}>
+              <option value="generic">Genérica</option><option value="gestao">MOVA Gestão</option>
+              <option value="connect">MOVA Connect</option><option value="webhook">Webhook</option>
+              <option value="connector">Conector</option>
+            </select></div>
+          <button type="button" className="btn" onClick={() => session && act(() => { store.createIntegration(session, { name: integrationName, kind: integrationKind }); setIntegrationName(''); return 'Integração criada neste workspace.' })}>Criar integração</button>
         </article>
       </div>
 

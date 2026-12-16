@@ -68,6 +68,20 @@ export function validateBridgeEnvelope(input: unknown): EnvelopeValidation {
   if (typeof input.occurredAt !== 'string' || Number.isNaN(Date.parse(input.occurredAt)))
     errors.push('Envelope com occurredAt inválido (use ISO 8601, ex.: 2026-12-15T12:00:00-03:00).')
   if (!isRecord(input.data)) errors.push('Envelope sem data (objeto com os dados do evento).')
+  else if (typeof input.source === 'string' && ['gestao', 'connect', 'generic'].includes(input.source)) {
+    // Origem explicita (Missao 4), espelho do Worker: envelope e o unico
+    // responsavel; data.origem/data.source divergente rejeita (anti-spoofing).
+    for (const field of ['origem', 'source'] as const) {
+      const declared = input.data[field]
+      if (declared === undefined || declared === null || declared === '') continue
+      const norm = typeof declared === 'string'
+        ? declared.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[\s-]+/g, '_')
+        : ''
+      if (norm !== input.source) {
+        errors.push(`data.${field} diverge da origem validada do envelope (${input.source}); use origem_consentimento para o detalhe de captacao.`)
+      }
+    }
+  }
 
   if (errors.length > 0) return { ok: false, errors }
   return {
@@ -79,7 +93,9 @@ export function validateBridgeEnvelope(input: unknown): EnvelopeValidation {
       source: input.source as BridgeSystem,
       workspaceId: (input.workspaceId as string).trim(),
       occurredAt: input.occurredAt as string,
-      data: input.data as Record<string, unknown>,
+      // Injecao da origem validada: quem consome le data.origem explicito,
+      // nunca prefixo de id.
+      data: { ...(input.data as Record<string, unknown>), origem: input.source as BridgeSystem },
       simulated: input.simulated === true,
     },
   }
@@ -98,7 +114,7 @@ export function makeBridgeEnvelope(
     source: definition?.source ?? 'generic',
     workspaceId: opts.workspaceId ?? 'workspace_local',
     occurredAt: opts.occurredAt ?? new Date().toISOString(),
-    data,
+    data: { ...data, origem: definition?.source ?? 'generic' },
     simulated: opts.simulated ?? true,
   }
 }

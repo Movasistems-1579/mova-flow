@@ -37,3 +37,24 @@ CREATE INDEX IF NOT EXISTS idx_mw_audit_workspace ON mw_audit(workspace_id, at);
 CREATE TABLE IF NOT EXISTS mw_rate_limits (
   workspace_id TEXT NOT NULL, bucket TEXT NOT NULL, window_start INTEGER NOT NULL,
   count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (workspace_id, bucket, window_start));
+
+-- Missao 4 (dev, nao aplicado): integracoes, sessoes revogaveis e convites.
+-- Sessao guarda so o HASH do token; identidade real vem do provedor futuro
+-- (MOVA ID/OIDC) — esta tabela e a fronteira de revogacao, nao um login.
+CREATE TABLE IF NOT EXISTS mw_integrations (
+  id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, name TEXT NOT NULL,
+  kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'configurada',
+  connector_id TEXT, config_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_mw_integrations_workspace ON mw_integrations(workspace_id);
+CREATE TABLE IF NOT EXISTS mw_sessions (
+  id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, user_id TEXT NOT NULL,
+  token_sha256 TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL,
+  revoked_at TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_mw_sessions_workspace_user ON mw_sessions(workspace_id, user_id);
+CREATE TABLE IF NOT EXISTS mw_invitations (
+  id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, email_sha256 TEXT NOT NULL,
+  role TEXT NOT NULL, token_sha256 TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL, accepted_at TEXT, created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_mw_invitations_workspace ON mw_invitations(workspace_id);
