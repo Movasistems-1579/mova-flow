@@ -31,5 +31,17 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
-      - name: Run complete verification
-        run: npm run verify
+      - name: Generate PWA icons from the approved embedded mark
+        run: |
+          python3 -m pip install --user Pillow
+          npm run icons
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Engine tests
+        run: npm run test:engine
+      - name: Worker tests
+        run: npm run test:worker
+      - name: Production build
+        run: npm run build
