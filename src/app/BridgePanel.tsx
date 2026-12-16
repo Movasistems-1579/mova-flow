@@ -632,7 +632,7 @@ function RemoteBridgeSection(props: {
             { cliente: 'Cliente Teste', orcamento: 'ORC-TESTE', valor: 100, consentimento: true, test: true },
             { workspaceId: props.workspaceId || 'empresa_teste', simulated: true })
         : makeBridgeEnvelope('contato.novo_lead',
-            { nome: 'Lead Teste', origem: 'teste', interesse: 'orcamento', consentimento: true, test: true },
+            { nome: 'Lead Teste', origem_consentimento: 'teste', interesse: 'orcamento', consentimento: true, test: true },
             { workspaceId: props.workspaceId || 'empresa_teste', simulated: true })
       const result = await sendRemoteTestEvent(settings, source, envelope)
       props.onNotice(result.message)

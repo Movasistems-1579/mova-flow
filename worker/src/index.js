@@ -3,7 +3,7 @@
 // regras, grava evento + ação na caixa de saída e entrega quando há destino
 // configurado. Sem destino, a ação fica aguardando — nunca finge envio.
 
-export const VERSION = '0.17.0-dev'
+export const VERSION = '0.18.0-dev'
 const MAX_BODY = 64 * 1024
 const ALLOWED_ORIGINS = new Set([
   'https://mova-flow.pages.dev',
@@ -260,6 +260,35 @@ export function minimizePayload(data) {
   return out
 }
 
+// Origem explicita (Missao 4): o envelope validado e o UNICO responsavel
+// pela origem. Antes, o Connect derivava a origem LGPD do prefixo `gestao_`
+// do id do evento — renomear o padrao de id quebrava em silencio (FAIL do
+// integrado da Missao 3). Agora: `source` do envelope (conferido contra o
+// catalogo de tipos E contra a rota /webhooks/:source, sob HMAC) e injetado
+// como `data.origem`; `data.origem`/`data.source` divergente e REJEITADO
+// (fail-closed, anti-spoofing), nunca sobrescrito em silencio. Detalhe de
+// captacao (ex.: formulario) vai em `origem_consentimento`, nao em `origem`.
+// O formato do id fica livre: nenhum prefixo e exigido nem interpretado.
+export const ENVELOPE_SOURCES = new Set(['gestao', 'connect', 'generic'])
+export function normalizeOrigin(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().trim().replace(/[\s-]+/g, '_')
+}
+export function declaredOriginConflicts(data, source) {
+  if (!isRecord(data)) return null
+  for (const field of ['origem', 'source']) {
+    const declared = data[field]
+    if (declared === undefined || declared === null || declared === '') continue
+    if (typeof declared !== 'string' || normalizeOrigin(declared) !== source) return field
+  }
+  return null
+}
+export function applyValidatedOrigin(data, source) {
+  const out = isRecord(data) ? { ...data } : {}
+  out.origem = source
+  return out
+}
+
 export function retentionDays(env, test = false) {
   const raw = test ? env?.BRIDGE_TEST_RETENTION_DAYS : env?.BRIDGE_RETENTION_DAYS
   const fallback = test ? 7 : 90
@@ -283,6 +312,10 @@ export function validateEnvelope(input, expectedSource) {
   if (typeof input.workspaceId !== 'string' || !WORKSPACE_ID_RE.test(input.workspaceId.trim())) errors.push('Envelope com workspaceId inválido (2-64 caracteres: letras, números, ponto, hífen ou underline).')
   if (typeof input.occurredAt !== 'string' || Number.isNaN(Date.parse(input.occurredAt))) errors.push('Envelope com occurredAt inválido (ISO 8601).')
   if (!isRecord(input.data)) errors.push('Envelope sem data (objeto).')
+  else if (ENVELOPE_SOURCES.has(input.source)) {
+    const conflict = declaredOriginConflicts(input.data, input.source)
+    if (conflict) errors.push(`data.${conflict} diverge da origem validada do envelope (${input.source}); a origem e responsabilidade unica do envelope — remova data.${conflict} ou use origem_consentimento para o detalhe de captacao.`)
+  }
   if (errors.length) return { ok: false, errors }
   return { ok: true, envelope: { version: 1, id: input.id.trim(), type: input.type, source: input.source, workspaceId: input.workspaceId.trim(), occurredAt: input.occurredAt, data: input.data, simulated: input.simulated === true } }
 }
@@ -576,10 +609,26 @@ export async function attemptDelivery(env, action, fetchFn = fetch) {
     return 'falhou'
   }
   const attempts = action.attempts + 1
+  const deliveryData = JSON.parse(action.data_json)
+  let causedBySource = null
+  if (isRecord(deliveryData) && action.caused_by) {
+    // Acao legada (outbox anterior a injecao) ou origem divergente gravada:
+    // a origem do evento registrado (envelope validado) e a autoridade.
+    try {
+      const originRow = await env.DB.prepare(
+        'SELECT source FROM events WHERE workspace_id=? AND external_id=?',
+      ).bind(action.workspace_id, action.caused_by).first()
+      if (originRow && ENVELOPE_SOURCES.has(originRow.source)) {
+        deliveryData.origem = originRow.source
+        causedBySource = originRow.source
+        if (isRecord(deliveryData.evento)) deliveryData.evento = { ...deliveryData.evento, origem: originRow.source }
+      }
+    } catch { /* sem evento registrado: entrega como gravado */ }
+  }
   const body = JSON.stringify({
     id: action.id, type: action.action_id, workspaceId: action.workspace_id,
-    causedByEventId: action.caused_by, ruleId: action.rule_id,
-    data: JSON.parse(action.data_json), simulated: Boolean(action.test), test: Boolean(action.test),
+    causedByEventId: action.caused_by, causedBySource, ruleId: action.rule_id,
+    data: deliveryData, simulated: Boolean(action.test), test: Boolean(action.test),
   })
   const headers = { 'content-type': 'application/json' }
   if (secret) {
@@ -708,7 +757,7 @@ async function handleWebhook(request, env, source) {
     logEvent('workspace_not_allowed', { source: envelope.source, type: envelope.type })
     return json(request, { ok: false, error: 'Workspace não autorizado nesta ponte.' }, 403)
   }
-  envelope.data = minimizePayload(envelope.data)
+  envelope.data = applyValidatedOrigin(minimizePayload(envelope.data), envelope.source)
   const existing = await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? AND external_id=?').bind(envelope.workspaceId, envelope.id).first()
   if (existing) {
     return json(request, { ok: true, duplicate: true, event: eventRow(existing), message: 'Evento duplicado ignorado por idempotência; não executou de novo.' }, 200)
@@ -755,7 +804,9 @@ async function handleWebhook(request, env, source) {
   }
 
   const destination = ACTION_DESTINATION[rule.actionId]
-  const actionData = { ...parseKeyValues(rule.actionValuesText), evento: envelope.data }
+  // Regra nao redefine origem: o envelope validado vence qualquer
+  // `origem = ...` do texto da regra (responsavel unico, Missao 4).
+  const actionData = { ...parseKeyValues(rule.actionValuesText), origem: envelope.source, evento: envelope.data }
   const outboxId = uid('act')
   const result = {
     ruleName: rule.name, actionId: rule.actionId, destination, test: testMode,

@@ -26,3 +26,14 @@ reexecutar falha, entrypoint workerd, backup local sem segredo.
 Prova: `worker/test/contrato-reconciliado.test.mjs`. Sem merge, sem redeploy
 da Ponte publicada (0.15.1), sem tocar D1/secrets/bindings/cron. Redeploy
 exige reconciliação byte a byte, Worker/D1 dev e autorização específica.
+
+## Origem explícita (Missão 4, fixture v2)
+
+O envelope validado é o único responsável pela origem: a Ponte injeta
+`data.origem = envelope.source` (evento e ação), rejeita `data.origem`/
+`data.source` divergente (400) e não interpreta prefixo de id — id sem
+`gestao_` atravessa normalmente. Detalhe de captação vai em
+`origem_consentimento`. Fixture compartilhada v2:
+`docs/contrato/ponte-connect-fixture.json` (o Connect substitui a cópia dele
+por esta versão e remove o fallback por prefixo só após o redeploy
+homologado da Ponte). Detalhe: `docs/MISSAO4_FLOW_ORIGEM_MULTIWORKSPACE.md`.

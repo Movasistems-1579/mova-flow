@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  FlowError, MultiworkspaceStore, evaluateCondition, hasCommunicationBasis,
+  FlowError, MultiworkspaceStore, deserializeStore, evaluateCondition, hasCommunicationBasis, serializeStore,
   isPrivateHost, normalizeLegalBasis, redact, signWebhook, validateWebhookUrl,
   verifyWebhookSignature, type Session,
 } from './multiworkspace.ts'
@@ -216,5 +216,74 @@ describe('LGPD, limites de plano, auditoria, exportação e exclusão', () => {
     expect(store.listExecutions(sa)).toHaveLength(1)
     expect(store.purgeExpiredExecutions(sa, { dryRun: false, now: future }).deleted).toBe(1)
     expect(store.listExecutions(sa)).toHaveLength(0)
+  })
+})
+
+describe('Missão 4: integrações, credenciais, anti-escalação, revogação, persistência', () => {
+  it('integração de outro tenant é not_found em ler/editar/excluir; conector alheio não vincula', () => {
+    const { store, sa, sb } = setup()
+    const connA = store.createConnector(sa, { name: 'CRM A', kind: 'http', credentialRef: 'vault:connectors/crm-a' })
+    const intA = store.createIntegration(sa, { name: 'Gestão', kind: 'gestao', connectorId: connA.id })
+    expect(code(() => store.getIntegration(sb, intA.id))).toBe('not_found')
+    expect(code(() => store.updateIntegration(sb, intA.id, { status: 'pausada' }))).toBe('not_found')
+    expect(code(() => store.deleteIntegration(sb, intA.id))).toBe('not_found')
+    expect(store.listIntegrations(sb)).toEqual([])
+    expect(code(() => store.createIntegration(sb, { name: 'Roubada', kind: 'connect', connectorId: connA.id }))).toBe('not_found')
+    expect(code(() => store.createIntegration(sa, { name: 'X', kind: 'webhook', config: { url: 'https://127.0.0.1/hook' } }))).toBe('validation')
+    expect(code(() => store.createIntegration(sa, { name: 'X', kind: 'generic', config: { api_key: 'segredo' } }))).toBe('validation')
+    expect(store.updateIntegration(sa, intA.id, { status: 'pausada' }).status).toBe('pausada')
+    expect(store.usage(sa).integracoes).toBe(1)
+  })
+  it('editar fluxo não injeta conector de outro tenant; rotação de credencial auditada e isolada', () => {
+    const { store, sa, sb, flowA } = setup()
+    const connB = store.createConnector(sb, { name: 'CRM B', kind: 'http', credentialRef: 'vault:connectors/crm-b' })
+    expect(code(() => store.updateFlow(sa, flowA.id, {
+      actions: [{ id: 'x', type: 'connector', label: 'x', config: { connectorId: connB.id } }],
+    }))).toBe('not_found')
+    expect(code(() => store.getConnector(sa, connB.id))).toBe('not_found')
+    expect(code(() => store.rotateConnectorCredential(sa, connB.id, 'vault:connectors/novo'))).toBe('not_found')
+    const connA = store.createConnector(sa, { name: 'CRM A', kind: 'http', credentialRef: 'vault:connectors/crm-a' })
+    expect(code(() => store.rotateConnectorCredential(sa, connA.id, 'segredo-em-claro'))).toBe('validation')
+    const rotated = store.rotateConnectorCredential(sa, connA.id, 'vault:connectors/crm-a-v2', '••••v2')
+    expect(rotated.credentialRef).toBe('vault:connectors/crm-a-v2')
+    expect(store.listAudit(sa).some((e) => e.action === 'connector.credential_rotated')).toBe(true)
+  })
+  it('admin não cria/promove/remove admin; dono pode; papel do dono protegido', () => {
+    const { store, a, sa } = setup()
+    store.addMember(sa, 'ad', 'admin'); store.addMember(sa, 'ed', 'editor')
+    const ad = store.sessionFor('ad', a.id)
+    expect(code(() => store.addMember(ad, 'ad2', 'admin'))).toBe('forbidden')
+    expect(code(() => store.changeMemberRole(ad, 'ed', 'admin'))).toBe('forbidden')
+    expect(store.changeMemberRole(sa, 'ed', 'admin').role).toBe('admin')
+    expect(code(() => store.removeMember(ad, 'ed'))).toBe('forbidden')
+    expect(code(() => store.changeMemberRole(sa, 'dono-a', 'viewer'))).toBe('validation')
+    store.removeMember(sa, 'ed')
+    expect(store.listMembers(sa).map((m) => m.userId)).not.toContain('ed')
+  })
+  it('sessão revogada (logout) não vale mais, mesmo sem expirar; persiste revogação', () => {
+    const { store, a, sa } = setup()
+    store.addMember(sa, 'ed', 'editor')
+    const ed = store.sessionFor('ed', a.id)
+    expect(store.getWorkspace(ed).name).toBe('Empresa A')
+    store.revokeSession(ed)
+    expect(code(() => store.getWorkspace(ed))).toBe('unauthorized')
+    const restored = deserializeStore(serializeStore(store))
+    expect(code(() => restored.getWorkspace(ed))).toBe('unauthorized')
+  })
+  it('persistência íntegra recarrega; adulteração, órfão e segredo recusam a carga', () => {
+    const { store, sa } = setup()
+    store.createIntegration(sa, { name: 'Connect', kind: 'connect' })
+    const raw = serializeStore(store)
+    const restored = deserializeStore(raw)
+    expect(restored.listWorkspacesForUser('dono-a').map((w) => w.name)).toEqual(['Empresa A'])
+    expect(restored.listIntegrations(restored.sessionFor('dono-a', restored.listWorkspacesForUser('dono-a')[0].id))).toHaveLength(1)
+    const tampered = raw.replace('Empresa A', 'Empresa X')
+    expect(code(() => deserializeStore(tampered))).toBe('validation')
+    const orphan = store.snapshot()
+    orphan.flows.push({ ...orphan.flows[0], id: 'flow_orfao', workspaceId: 'ws_inexistente' })
+    expect(code(() => deserializeStore(JSON.stringify(orphan)))).toBe('validation')
+    // Formato cru da Missão 3 (sem integrações/revogações) continua carregando.
+    const legacy = store.snapshot(); delete legacy.integrations; delete legacy.revokedSessions
+    expect(deserializeStore(JSON.stringify(legacy)).listWorkspacesForUser('dono-b')).toHaveLength(1)
   })
 })
