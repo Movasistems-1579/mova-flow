@@ -235,20 +235,26 @@ export function computeBackoffMs(attempt) {
   return Math.min(5000 * 3 ** Math.max(0, attempt - 1), 5 * 60_000)
 }
 
-async function destinationConfig(env, destination) {
-  const url = (await getSetting(env, `destination_url_${destination}`)) || ''
+async function destinationConfig(env, destination, test = false) {
+  const suffix = destination.toUpperCase()
+  if (test) {
+    // Testes usam exclusivamente destinos e segredos DEV do ambiente.
+    const url = env[`DEV_DESTINATION_URL_${suffix}`] || ''
+    const secret = env[`DEV_DESTINATION_SECRET_${suffix}`] || ''
+    return { url: url.replace(/\/$/, ''), secret }
+  }
+  // Em produção, configuração explícita no painel prevalece; vars/secrets PROD
+  // servem como fallback operacional. Nunca são consultados no modo de teste.
+  const configuredUrl = (await getSetting(env, `destination_url_${destination}`)) || ''
   const encrypted = await getSetting(env, `destination_secret_${destination}`)
-  return { url: url.replace(/\/$/, ''), secret: encrypted ? await decryptSecret(env, encrypted) : '' }
+  const url = configuredUrl || env[`PROD_DESTINATION_URL_${suffix}`] || ''
+  const secret = encrypted ? await decryptSecret(env, encrypted) : (env[`PROD_DESTINATION_SECRET_${suffix}`] || '')
+  return { url: url.replace(/\/$/, ''), secret }
 }
 
 export async function attemptDelivery(env, action, fetchFn = fetch) {
   const now = nowIso()
-  if (action.test) {
-    await env.DB.prepare("UPDATE outbox SET status='aguardando_destino',last_error=?,updated_at=? WHERE id=?")
-      .bind('Evento de teste: ação registrada, sem entrega a destino real.', now, action.id).run()
-    return 'aguardando_destino'
-  }
-  const { url, secret } = await destinationConfig(env, action.destination)
+  const { url, secret } = await destinationConfig(env, action.destination, action.test === 1 || action.test === true)
   if (!url) {
     await env.DB.prepare("UPDATE outbox SET status='aguardando_destino',last_error=?,updated_at=? WHERE id=?")
       .bind('Destino ainda não configurado: ação aguardando, nada foi enviado.', now, action.id).run()
@@ -258,7 +264,7 @@ export async function attemptDelivery(env, action, fetchFn = fetch) {
   const body = JSON.stringify({
     id: action.id, type: action.action_id, workspaceId: action.workspace_id,
     causedByEventId: action.caused_by, ruleId: action.rule_id,
-    data: JSON.parse(action.data_json), simulated: false,
+    data: JSON.parse(action.data_json), simulated: action.test === 1 || action.test === true,
   })
   const headers = { 'content-type': 'application/json' }
   if (secret) {
@@ -269,10 +275,17 @@ export async function attemptDelivery(env, action, fetchFn = fetch) {
   try {
     // Worker -> Worker no mesmo workers.dev não vai por fetch público (404);
     // para o MOVA Connect usamos service binding quando disponível.
-    const useServiceBinding = action.destination === 'connect' && env.CONNECT_SERVICE &&
-      new URL(url).hostname === 'mova-connect.jotav031501.workers.dev'
-    const response = useServiceBinding
-      ? await env.CONNECT_SERVICE.fetch(`${url}/bridge/actions`, { method: 'POST', headers, body })
+    const hostname = new URL(url).hostname
+    const isTest = action.test === 1 || action.test === true
+    const serviceBinding = isTest
+      ? (action.destination === 'connect' && hostname === 'mova-connect-bridge-dev.jotav031501.workers.dev'
+          ? env.CONNECT_DEV_SERVICE
+          : action.destination === 'gestao' && hostname === 'mova-gestao-bridge-dev.jotav031501.workers.dev'
+            ? env.GESTAO_DEV_SERVICE : null)
+      : (action.destination === 'connect' && hostname === 'mova-connect.jotav031501.workers.dev'
+          ? env.CONNECT_SERVICE : null)
+    const response = serviceBinding
+      ? await serviceBinding.fetch(`${url}/bridge/actions`, { method: 'POST', headers, body })
       : await fetchFn(`${url}/bridge/actions`, { method: 'POST', headers, body, signal: AbortSignal.timeout(10000) })
     const text = (await response.text()).slice(0, 2000)
     if (response.ok) {
@@ -299,11 +312,11 @@ export async function attemptDelivery(env, action, fetchFn = fetch) {
 
 async function processDue(env) {
   const { results } = await env.DB.prepare(
-    "SELECT * FROM outbox WHERE test=0 AND status IN ('pendente','aguardando_retry','aguardando_destino') AND (next_attempt_at IS NULL OR next_attempt_at<=?) ORDER BY created_at LIMIT 50",
+    "SELECT * FROM outbox WHERE status IN ('pendente','aguardando_retry','aguardando_destino') AND (next_attempt_at IS NULL OR next_attempt_at<=?) ORDER BY created_at LIMIT 50",
   ).bind(nowIso()).all()
   let processed = 0
   for (const action of results) {
-    const { url } = await destinationConfig(env, action.destination)
+    const { url } = await destinationConfig(env, action.destination, action.test === 1 || action.test === true)
     if (!url) continue
     await attemptDelivery(env, action)
     processed++
@@ -460,12 +473,15 @@ async function handle(request, env) {
       getSetting(env, 'admin_key_hash'),
     ])
     const destinations = {}
+    const devDestinationsConfigured = {}
     for (const d of ['gestao', 'connect', 'generic']) {
-      destinations[d] = Boolean(await getSetting(env, `destination_url_${d}`))
+      destinations[d] = Boolean((await getSetting(env, `destination_url_${d}`)) || env[`PROD_DESTINATION_URL_${d.toUpperCase()}`])
+      devDestinationsConfigured[d] = Boolean(env[`DEV_DESTINATION_URL_${d.toUpperCase()}`])
     }
     return json(request, {
       ok: true, service: 'mova-flow-bridge', version: VERSION, status: 'no_ar',
-      claimed: Boolean(claimed), destinationsConfigured: destinations,
+      claimed: Boolean(claimed), destinationsConfigured: destinations, devDestinationsConfigured,
+      testRoutingPolicy: 'só destino dev recebe teste',
       counters: {
         events: events?.n || 0, testEvents: events?.tests || 0, rules: rules?.n || 0,
         outbox: outbox?.n || 0, waitingDestination: outbox?.waiting || 0, delivered: outbox?.delivered || 0,
