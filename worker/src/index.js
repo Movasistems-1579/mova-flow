@@ -450,8 +450,8 @@ export async function attemptDelivery(env, action, fetchFn = fetch) {
       : host === 'mova-gestao-bridge-dev.jotav031501.workers.dev' ? env.GESTAO_DEV_SERVICE
       : null
     const response = serviceBinding
-      ? await serviceBinding.fetch(`${url}/bridge/actions`, { method: 'POST', headers, body })
-      : await fetchFn(`${url}/bridge/actions`, { method: 'POST', headers, body, signal: AbortSignal.timeout(10000) })
+      ? await serviceBinding.fetch(`${url}/bridge/actions`, { method: 'POST', headers, body, signal: AbortSignal.timeout(10000), redirect: 'manual' })
+      : await fetchFn(`${url}/bridge/actions`, { method: 'POST', headers, body, signal: AbortSignal.timeout(10000), redirect: 'manual' })
     await response.text().catch(() => '')
     if (response.ok) {
       // Só o status HTTP fica gravado — corpo da resposta pode conter dado
@@ -797,7 +797,17 @@ async function handle(request, env) {
           let parsed
           try { parsed = new URL(value) } catch { return json(request, { ok: false, error: `URL de destino inválida para ${d}.` }, 400) }
           const host = parsed.hostname.toLowerCase()
-          const privateHost = host === 'metadata.google.internal' || /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(host) || host.endsWith('.local') || host.endsWith('.internal')
+          // IPv6 literal: hostname vem como [::1]. Recusa loopback, nao
+          // especificado, link-local fe80::/10, ULA fc00::/7 e IPv4 mapeado
+          // privado (::ffff:127.0.0.1) — homologacao 2026-12-15.
+          const bare = host.replace(/^\[|\]$/g, '')
+          const mappedHex = bare.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
+          const mappedV4 = bare.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)?.[1]
+            || (mappedHex ? [parseInt(mappedHex[1], 16) >> 8, parseInt(mappedHex[1], 16) & 255, parseInt(mappedHex[2], 16) >> 8, parseInt(mappedHex[2], 16) & 255].join('.') : '')
+          const privateV4 = (h) => /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(h)
+          const privateHost = host === 'metadata.google.internal' || privateV4(host) || privateV4(mappedV4)
+            || bare === '::1' || bare === '::' || /^fe[89ab][0-9a-f]:/.test(bare) || /^f[cd][0-9a-f]{2}:/.test(bare)
+            || host.endsWith('.local') || host.endsWith('.internal')
           if ((parsed.protocol !== 'https:' && host !== 'localhost') || parsed.username || parsed.password || parsed.search || parsed.hash || (privateHost && host !== 'localhost')) {
             return json(request, { ok: false, error: `URL de destino de ${d} precisa ser HTTPS pública, sem credencial/query.` }, 400)
           }
