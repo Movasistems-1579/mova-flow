@@ -260,7 +260,7 @@ test('produção do Connect: real entrega ao destino PROD, teste continua no dev
   assert.equal(receivedProd.length, 1)
 
   const health = await (await worker.fetch(new Request('https://bridge.test/health', { headers: { authorization: 'Bearer chave-de-teste-local' } }), env)).json()
-  assert.equal(health.version, '0.16.1-dev')
+  assert.equal(health.version, '0.17.0-dev')
   assert.equal(health.destinationsConfigured.connect, true)
   assert.equal(health.devDestinationsConfigured.connect, true)
 })

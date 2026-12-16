@@ -259,6 +259,13 @@ site publicado. Envio real continua desligado; Connect/Gestão não tocados.
 > com 403 por falta de permissão de workflows do app do GitHub — liberar a
 > permissão ou subir manualmente para ativar. Sem isso, a CI não roda.
 
+> **Missão 3 (15/12/2026, não publicada):** site candidato 0.19.0-dev +
+> Ponte candidata 0.17.0-dev na branch `feature/flow-multiworkspace`
+> (empilhada no PR #3; PR #4 reconciliado nela) — workspaces genéricos
+> isolados, fluxos/condições/ações, histórico/reexecução, webhooks HMAC,
+> conectores por referência, permissões e limites de plano em dev local.
+> Detalhe em `docs/MISSAO3_FLOW_MULTIWORKSPACE.md`. Produção 0.18.1/0.15.1 intacta.
+>
 > **Branch de finalização (15/12/2026, não publicada):** site candidato
 > 0.18.3-dev + Ponte candidata 0.16.1-dev (P1, branch; produção 0.18.1/0.15.1 intacta) — claim atômico, minimização,
 > LGPD base legal+finalidade, workspace/allowlist, retenção configurável,

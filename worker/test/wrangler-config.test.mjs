@@ -1,4 +1,4 @@
-// Guarda do pacote crítico: a ponte 0.16.1-dev candidata precisa continuar versionável
+// Guarda do pacote crítico: a ponte 0.17.0-dev candidata precisa continuar versionável
 // (destinos dev/prod + service bindings no wrangler.toml, sem segredo).
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -27,8 +27,8 @@ test('wrangler.toml não contém segredo (só nomes em comentário)', () => {
   assert.ok(!/database_id\s*=\s*"(?!SUBSTITUIR)/.test(toml))
 })
 
-test('código da ponte declara 0.16.1-dev, health e teste só em dev', () => {
-  assert.ok(source.includes("export const VERSION = '0.16.1-dev'"))
+test('código da ponte declara 0.17.0-dev, health e teste só em dev', () => {
+  assert.ok(source.includes("export const VERSION = '0.17.0-dev'"))
   assert.ok(source.includes("path === '/' || path === '/health'"))
   assert.ok(source.includes('devDestinationsConfigured'))
   assert.ok(source.includes('só destino dev recebe teste'))

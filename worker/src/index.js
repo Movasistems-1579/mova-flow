@@ -3,7 +3,7 @@
 // regras, grava evento + ação na caixa de saída e entrega quando há destino
 // configurado. Sem destino, a ação fica aguardando — nunca finge envio.
 
-export const VERSION = '0.16.1-dev'
+export const VERSION = '0.17.0-dev'
 const MAX_BODY = 64 * 1024
 const ALLOWED_ORIGINS = new Set([
   'https://mova-flow.pages.dev',
@@ -197,6 +197,8 @@ export function isWorkspaceAllowed(env, workspaceId) {
 export const CANONICAL_LEGAL_BASES = new Set([
   'consentimento', 'execucao_contrato', 'procedimentos_preliminares_contrato',
   'obrigacao_legal', 'exercicio_direitos', 'legitimo_interesse',
+  // Reconciliado do PR #4 (Missao 3): bases que so existiam na contrapartida.
+  'protecao_da_vida', 'tutela_da_saude', 'protecao_do_credito',
 ])
 const LEGAL_BASIS_ALIASES = new Map([
   ['execucao_de_contrato', 'execucao_contrato'],
@@ -205,6 +207,9 @@ const LEGAL_BASIS_ALIASES = new Map([
   ['procedimentos_preliminares_ao_contrato', 'procedimentos_preliminares_contrato'],
   ['exercicio_regular_de_direitos', 'exercicio_direitos'],
   ['exercicio_regular_direitos', 'exercicio_direitos'],
+  ['procedimentos_preliminares_relacionados_a_contrato', 'procedimentos_preliminares_contrato'],
+  ['cumprimento_obrigacao_legal', 'obrigacao_legal'],
+  ['cumprimento_de_obrigacao_legal', 'obrigacao_legal'],
 ])
 export function normalizeLegalBasis(value) {
   const key = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -235,6 +240,9 @@ const PAYLOAD_ALLOWLIST = new Set([
   'quantidade', 'minimo', 'agenda_id', 'pagamento_id', 'status', 'registro',
   'consentimento', 'base_legal', 'finalidade', 'test', 'simulated',
   'descadastrado', 'opt_out', 'unsubscribed', 'bloqueado', 'categoria', 'origem_consentimento',
+  // Reconciliado do PR #4: metadados LGPD/orcamento que so atravessavam la.
+  'prova_ref', 'consentimento_em', 'contato_id', 'total_original',
+  'canal_aprovacao', 'prazo_entrega', 'teste_sem_cliente_real',
 ])
 export function minimizePayload(data) {
   const out = {}
