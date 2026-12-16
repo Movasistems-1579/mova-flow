@@ -36,8 +36,9 @@ BRIDGE_RETENTION_DAYS = "90"
 BRIDGE_TEST_RETENTION_DAYS = "7"
 # BRIDGE_ALLOWED_WORKSPACES = "empresa1,empresa2"  # OBRIGATÓRIO: vazio = fail-closed (403 p/ todos)
 # BRIDGE_ALLOW_ANY_WORKSPACE = "1"  # legado single-tenant, opt-in explícito; NUNCA multi-empresa
-# BRIDGE_ENVIRONMENT = "dev"  # em dev, destino sem service binding exige allowlist de hosts abaixo
-# BRIDGE_ALLOWED_DESTINATION_HOSTS = "host1.exemplo.com,*.exemplo.com"  # anti SSRF/DNS-rebinding
+# BRIDGE_ENVIRONMENT = "dev"  # SO dev explicito: libera loopback (destino/CORS); nunca em producao
+# BRIDGE_ALLOWED_DESTINATION_HOSTS = "host1.exemplo.com,*.exemplo.com"  # OBRIGATORIO p/ host sem service binding (fail-closed, Missao 8.1); sem ele nada entrega fora dos bindings
+# BRIDGE_ALLOWED_ORIGINS = "https://app.exemplo.com"  # CORS extra explicito (HTTPS, sem curinga); localhost so em dev
 # PROD_DESTINATION_URL_GESTAO: secret em produção, nunca var aqui (ver acima).
 
 # Service bindings Worker->Worker (fetch público entre workers.dev do mesmo

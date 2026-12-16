@@ -5,11 +5,34 @@
 
 export const VERSION = '0.18.0-dev'
 const MAX_BODY = 64 * 1024
-const ALLOWED_ORIGINS = new Set([
-  'https://mova-flow.pages.dev',
+// CORS fail-closed (Missao 8.1): origem de producao e so o site publicado;
+// localhost/127.0.0.1 so com BRIDGE_ENVIRONMENT=dev explicito. Origens
+// extras exigem allowlist explicita em BRIDGE_ALLOWED_ORIGINS (HTTPS, sem
+// curinga); nada e refletido automaticamente.
+const ALLOWED_ORIGINS = new Set(['https://mova-flow.pages.dev'])
+const DEV_ORIGINS = new Set([
   'http://localhost:5173',
   'http://127.0.0.1:5173',
 ])
+const CORS_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
+const CORS_HEADERS = ['content-type', 'authorization', 'x-mova-signature', 'x-mova-timestamp', 'x-mova-test']
+export const isDevEnvironment = (env) => String(env?.BRIDGE_ENVIRONMENT || '') === 'dev'
+export function allowedOrigins(env) {
+  const origins = new Set(ALLOWED_ORIGINS)
+  if (isDevEnvironment(env)) for (const o of DEV_ORIGINS) origins.add(o)
+  for (const raw of String(env?.BRIDGE_ALLOWED_ORIGINS || '').split(',')) {
+    const origin = raw.trim().toLowerCase().replace(/\/$/, '')
+    if (!origin || origin.includes('*')) continue
+    let parsed
+    try { parsed = new URL(origin) } catch { continue }
+    const loopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]'
+    if (parsed.origin !== origin) continue
+    if (parsed.protocol === 'https:' && !loopback) origins.add(origin)
+    else if (isDevEnvironment(env) && loopback && (parsed.protocol === 'http:' || parsed.protocol === 'https:')) origins.add(origin)
+  }
+  return origins
+}
+export const isOriginAllowed = (env, origin) => Boolean(origin) && allowedOrigins(env).has(String(origin).toLowerCase())
 
 export const EVENT_SOURCE = {
   'orcamento.aprovado': 'gestao',
@@ -104,8 +127,8 @@ export async function checkRateLimit(env, request, bucket, limit, nowMs = Date.n
     return rateLimitedMemory(request, bucket, limit, nowMs)
   }
 }
-function tooMany(request) {
-  return json(request, { ok: false, error: 'Muitas requisições. Tente de novo em 1 minuto.' }, 429, { 'retry-after': '60' })
+function tooMany(request, env) {
+  return json(request, env, { ok: false, error: 'Muitas requisições. Tente de novo em 1 minuto.' }, 429, { 'retry-after': '60' })
 }
 // Log estruturado SEM segredo, payload, contato ou cabeçalho: só rota,
 // status e código. Nunca logar corpo, assinatura ou chave.
@@ -113,24 +136,40 @@ export function logEvent(code, fields = {}) {
   console.log(JSON.stringify({ service: 'mova-flow-bridge', code, ...fields }))
 }
 
-function corsHeaders(request) {
+export function corsHeaders(request, env) {
   const origin = request.headers.get('origin') || ''
-  if (!ALLOWED_ORIGINS.has(origin)) return { vary: 'origin' }
+  // Sem curinga e sem credenciais: so origem da allowlist recebe ACAO,
+  // e o valor ecoado e exatamente a origem autorizada da requisicao.
+  if (!isOriginAllowed(env, origin)) return { vary: 'origin' }
   return {
     'access-control-allow-origin': origin,
-    'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
-    'access-control-allow-headers': 'content-type,authorization,x-mova-signature,x-mova-timestamp,x-mova-test',
+    'access-control-allow-methods': CORS_METHODS.join(','),
+    'access-control-allow-headers': CORS_HEADERS.join(','),
     'access-control-max-age': '86400',
-    vary: 'origin',
+    vary: 'origin, access-control-request-method, access-control-request-headers',
   }
 }
-function json(request, body, status = 200, extraHeaders = {}) {
+// Preflight restritivo: origem desconhecida, metodo fora da lista ou header
+// nao permitido = 403 sem ACAO. Sem Origin nao e preflight de navegador.
+export function preflightResponse(request, env) {
+  const origin = request.headers.get('origin') || ''
+  if (!origin) return new Response(null, { status: 204, headers: { vary: 'origin' } })
+  const method = (request.headers.get('access-control-request-method') || '').toUpperCase()
+  const headers = (request.headers.get('access-control-request-headers') || '')
+    .split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)
+  const ok = isOriginAllowed(env, origin)
+    && (!method || CORS_METHODS.includes(method))
+    && headers.every((h) => CORS_HEADERS.includes(h))
+  if (!ok) return new Response(null, { status: 403, headers: { vary: 'origin' } })
+  return new Response(null, { status: 204, headers: corsHeaders(request, env) })
+}
+function json(request, env, body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
       'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
-      ...corsHeaders(request), ...extraHeaders,
+      ...corsHeaders(request, env), ...extraHeaders,
     },
   })
 }
@@ -472,13 +511,18 @@ export function computeBackoffMs(attempt) {
 //   sem ele, ao fallback PROD de bindings/secrets do próprio Worker (deploy
 //   aprovado pelo dono da conta, sem exigir a chave do navegador).
 // Ação real nunca cai no destino dev, e teste nunca cai em produção.
-// --- SSRF / DNS rebinding (mitigação testável) ---
-// Worker não resolve DNS de forma confiável antes do fetch, então a defesa é
-// em camadas: (1) URL pública validada na config E de novo na entrega;
-// (2) redirect manual (3xx não é seguido); (3) allowlist de hosts de destino
-// (BRIDGE_ALLOWED_DESTINATION_HOSTS) quando configurada — e obrigatória em
-// dev (BRIDGE_ENVIRONMENT=dev) para destino sem service binding;
-// (4) service bindings Worker→Worker preferidos (sem DNS público).
+// --- SSRF / DNS rebinding (Missao 8.1, fail-closed) ---
+// Worker nao resolve DNS de forma confiavel antes do fetch, entao a defesa e
+// em camadas: (1) URL validada na config E de novo na entrega, com loopback
+// so em dev explicito (BRIDGE_ENVIRONMENT=dev); (2) redirect manual (3xx nao
+// e seguido, logo nao ha destino pos-redirect para revalidar — a resposta
+// 3xx vira falha permanente); (3) allowlist de hosts de destino
+// (BRIDGE_ALLOWED_DESTINATION_HOSTS) OBRIGATORIA para qualquer host sem
+// service binding, em dev e fora dele — sem allowlist, nada entrega;
+// (4) service bindings Worker->Worker preferidos (sem DNS publico).
+// Limite honesto: hostname da allowlist que resolva (DNS rebinding) para IP
+// privado nao e detectavel dentro do Worker; a mitigacao real e allowlist
+// curta de hosts conhecidos + service binding. Nao e prova de infra.
 export function isPrivateHost(hostname) {
   const host = String(hostname || '').toLowerCase().replace(/\.$/, '')
   const bare = host.replace(/^\[|\]$/g, '')
@@ -503,17 +547,32 @@ export function isPrivateHost(hostname) {
   }
   return false
 }
-export function validateDestinationUrl(value) {
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+export function validateDestinationUrl(value, env = {}) {
   let parsed
   try { parsed = new URL(String(value || '')) } catch { return { ok: false, error: 'URL inválida.' } }
-  const host = parsed.hostname.toLowerCase()
+  // Hostname normalizado: minusculas, sem ponto final. O parser WHATWG ja
+  // normaliza formas numericas (0x7f000001, 2130706433, 0177.0.0.1) para
+  // IPv4 pontuado e IDN para punycode; o que sobrar ambiguo e recusado.
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, '')
+  if (!host || /[\s_%]/.test(host)) return { ok: false, error: 'Hostname inválido ou ambíguo.' }
   if (parsed.username || parsed.password || parsed.search || parsed.hash) return { ok: false, error: 'URL com credencial/query/fragmento.' }
-  if (host === 'localhost') {
+  if (LOOPBACK_HOSTS.has(host) || host.endsWith('.localhost')) {
+    // Loopback so em desenvolvimento explicito; fora de dev, recusado
+    // mesmo com allowlist (allowlist nao libera servico interno).
+    if (!isDevEnvironment(env)) return { ok: false, error: 'Destino loopback recusado fora de dev (SSRF).' }
     return parsed.protocol === 'http:' || parsed.protocol === 'https:'
       ? { ok: true, url: parsed, host, localhost: true } : { ok: false, error: 'Protocolo inválido.' }
   }
   if (parsed.protocol !== 'https:') return { ok: false, error: 'Destino precisa ser HTTPS.' }
+  if (parsed.port && parsed.port !== '443') return { ok: false, error: 'Porta de destino recusada (só 443 fora de dev).' }
   if (isPrivateHost(host)) return { ok: false, error: 'Destino privado/metadata recusado (SSRF).' }
+  // Hostname publico precisa ser FQDN de rotulos validos (sem rotulo unico,
+  // sem hifen nas bordas); IP publico literal continua sujeito a allowlist.
+  const isIpLiteral = /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')
+  if (!isIpLiteral && !/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(host)) {
+    return { ok: false, error: 'Hostname inválido ou ambíguo.' }
+  }
   return { ok: true, url: parsed, host, localhost: false }
 }
 export const SERVICE_BINDING_HOSTS = new Set([
@@ -525,13 +584,17 @@ export function allowedDestinationHosts(env) {
   return String(env?.BRIDGE_ALLOWED_DESTINATION_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)
 }
 export function isDestinationHostAllowed(env, host) {
-  const h = String(host || '').toLowerCase()
+  const h = String(host || '').toLowerCase().replace(/\.$/, '')
+  if (!h) return false
   if (SERVICE_BINDING_HOSTS.has(h)) return true
+  if (LOOPBACK_HOSTS.has(h) || h.endsWith('.localhost')) return isDevEnvironment(env)
+  if (isPrivateHost(h)) return false
   const list = allowedDestinationHosts(env)
-  if (list.length > 0) return list.includes(h) || list.some((p) => p.startsWith('*.') && h.endsWith(p.slice(1)))
-  // Sem allowlist: dev é fail-closed (anti DNS-rebinding); fora de dev mantém
-  // compatibilidade, mas a URL pública continua validada e sem redirect.
-  return String(env?.BRIDGE_ENVIRONMENT || '') !== 'dev'
+  // Fail-closed (Missao 8.1): sem allowlist explicita nenhum host publico
+  // entrega, em dev ou producao. Curinga *.dominio so vale se escrito na
+  // allowlist pelo operador e nao casa o dominio pelado.
+  if (list.length === 0) return false
+  return list.includes(h) || list.some((p) => p.startsWith('*.') && h.endsWith(p.slice(1)) && h !== p.slice(2))
 }
 
 export async function destinationConfig(env, destination, { test = false } = {}) {
@@ -577,6 +640,22 @@ export async function webhookSecret(env, source) {
   return secrets.screen || secrets.prod || secrets.dev
 }
 
+// Le e descarta no maximo `limit` bytes do corpo; cancela o resto.
+export async function consumeLimitedBody(response, limit = 64 * 1024) {
+  if (!response?.body?.getReader) { await response?.text?.().catch(() => {}); return 0 }
+  const reader = response.body.getReader()
+  let total = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value?.byteLength || 0
+      if (total > limit) { await reader.cancel().catch(() => {}); break }
+    }
+  } finally { reader.releaseLock?.() }
+  return total
+}
+
 export async function attemptDelivery(env, action, fetchFn = fetch) {
   // Claim atômico: só quem grava o token entrega. Dois crons/retrys ao mesmo
   // tempo não duplicam a entrega; claim vencido (processo morreu) libera.
@@ -601,7 +680,7 @@ export async function attemptDelivery(env, action, fetchFn = fetch) {
         : 'Destino ainda não configurado: ação aguardando, nada foi enviado.', now)
     return 'aguardando_destino'
   }
-  const destCheck = validateDestinationUrl(url)
+  const destCheck = validateDestinationUrl(url, env)
   if (!destCheck.ok || !isDestinationHostAllowed(env, destCheck.host)) {
     await finish("UPDATE outbox SET status='falhou',last_error=?,claim_token=NULL,claim_expires_at=NULL,updated_at=?",
       'Destino recusado pela política SSRF/allowlist; nada foi entregue.', nowIso())
@@ -646,7 +725,9 @@ export async function attemptDelivery(env, action, fetchFn = fetch) {
     const response = serviceBinding
       ? await serviceBinding.fetch(`${url}/bridge/actions`, { method: 'POST', headers, body, signal: AbortSignal.timeout(10000), redirect: 'manual' })
       : await fetchFn(`${url}/bridge/actions`, { method: 'POST', headers, body, signal: AbortSignal.timeout(10000), redirect: 'manual' })
-    await response.text().catch(() => '')
+    // Corpo da resposta descartado com limite: destino hostil nao segura
+    // memoria/tempo com payload infinito (timeout de 10s ja aplicado).
+    await consumeLimitedBody(response).catch(() => {})
     if (response.ok) {
       // Só o status HTTP fica gravado — corpo da resposta pode conter dado
       // pessoal e não é necessário para auditar a entrega.
@@ -711,7 +792,7 @@ function outboxRow(row) {
 }
 
 async function handleWebhook(request, env, source) {
-  if (await checkRateLimit(env, request, 'webhook', 120)) return tooMany(request)
+  if (await checkRateLimit(env, request, 'webhook', 120)) return tooMany(request, env)
   const raw = await readBody(request)
   const input = parseJson(raw)
   const testMode = request.headers.get('x-mova-test') === '1' || input.simulated === true
@@ -730,7 +811,7 @@ async function handleWebhook(request, env, source) {
       if (check.ok) break
     }
     if (!check.ok) {
-      return json(request, { ok: false, error: testMode
+      return json(request, env, { ok: false, error: testMode
         ? 'Modo de teste exige a chave de acesso da ponte ou assinatura válida do emissor dev.'
         : check.reason }, 401)
     }
@@ -749,18 +830,18 @@ async function handleWebhook(request, env, source) {
           `Envelope rejeitado: ${validation.errors.join(' ')}`, testMode ? 1 : 0,
           typeof input.occurredAt === 'string' ? input.occurredAt : null, nowIso()).run()
     }
-    return json(request, { ok: false, error: validation.errors.join(' '), errors: validation.errors }, 400)
+    return json(request, env, { ok: false, error: validation.errors.join(' '), errors: validation.errors }, 400)
   }
 
   const envelope = validation.envelope
   if (!isWorkspaceAllowed(env, envelope.workspaceId)) {
     logEvent('workspace_not_allowed', { source: envelope.source, type: envelope.type })
-    return json(request, { ok: false, error: 'Workspace não autorizado nesta ponte.' }, 403)
+    return json(request, env, { ok: false, error: 'Workspace não autorizado nesta ponte.' }, 403)
   }
   envelope.data = applyValidatedOrigin(minimizePayload(envelope.data), envelope.source)
   const existing = await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? AND external_id=?').bind(envelope.workspaceId, envelope.id).first()
   if (existing) {
-    return json(request, { ok: true, duplicate: true, event: eventRow(existing), message: 'Evento duplicado ignorado por idempotência; não executou de novo.' }, 200)
+    return json(request, env, { ok: true, duplicate: true, event: eventRow(existing), message: 'Evento duplicado ignorado por idempotência; não executou de novo.' }, 200)
   }
 
   const rules = await loadRules(env)
@@ -784,7 +865,7 @@ async function handleWebhook(request, env, source) {
         rule ? ACTION_DESTINATION[rule.actionId] : null, testMode ? 1 : 0, envelope.occurredAt, receivedAt).run()
     const row = await env.DB.prepare('SELECT * FROM events WHERE id=?').bind(eventId).first()
       || await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? AND external_id=?').bind(envelope.workspaceId, envelope.id).first()
-    return json(request, { ok: true, blocked: true, duplicate: row.id !== eventId, event: eventRow(row), message: reason }, 202)
+    return json(request, env, { ok: true, blocked: true, duplicate: row.id !== eventId, event: eventRow(row), message: reason }, 202)
   }
 
   if (!rule) {
@@ -800,7 +881,7 @@ async function handleWebhook(request, env, source) {
         JSON.stringify(envelope.data), reason, testMode ? 1 : 0, envelope.occurredAt, receivedAt).run()
     const row = await env.DB.prepare('SELECT * FROM events WHERE id=?').bind(eventId).first()
       || await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? AND external_id=?').bind(envelope.workspaceId, envelope.id).first()
-    return json(request, { ok: true, duplicate: row.id !== eventId, event: eventRow(row), message: reason }, 202)
+    return json(request, env, { ok: true, duplicate: row.id !== eventId, event: eventRow(row), message: reason }, 202)
   }
 
   const destination = ACTION_DESTINATION[rule.actionId]
@@ -832,7 +913,7 @@ async function handleWebhook(request, env, source) {
   } catch (error) {
     if (!/unique|constraint/i.test(String(error?.message || error))) throw error
     const dup = await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? AND external_id=?').bind(envelope.workspaceId, envelope.id).first()
-    if (dup) return json(request, { ok: true, duplicate: true, event: eventRow(dup), message: 'Evento duplicado ignorado por idempotência; não executou de novo.' }, 200)
+    if (dup) return json(request, env, { ok: true, duplicate: true, event: eventRow(dup), message: 'Evento duplicado ignorado por idempotência; não executou de novo.' }, 200)
     throw Object.assign(new Error('Falha ao registrar evento.'), { status: 500 })
   }
 
@@ -844,7 +925,7 @@ async function handleWebhook(request, env, source) {
   }
   const event = await env.DB.prepare('SELECT * FROM events WHERE id=?').bind(eventId).first()
   const outbox = await env.DB.prepare('SELECT * FROM outbox WHERE id=?').bind(outboxId).first()
-  return json(request, {
+  return json(request, env, {
     ok: true, test: testMode, event: eventRow(event), outbox: outboxRow(outbox),
     message: deliveryStatus === 'confirmada'
       ? 'Evento atravessou a ponte e a ação foi entregue ao destino.'
@@ -857,14 +938,14 @@ async function handleWebhook(request, env, source) {
 async function handle(request, env) {
   const url = new URL(request.url)
   const path = url.pathname.replace(/\/$/, '') || '/'
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request) })
+  if (request.method === 'OPTIONS') return preflightResponse(request, env)
   await ensureSchema(env)
 
   if (path === '/' || path === '/health') {
-    if (await checkRateLimit(env, request, 'health', 120)) return tooMany(request)
+    if (await checkRateLimit(env, request, 'health', 120)) return tooMany(request, env)
     const claimed = await getSetting(env, 'admin_key_hash')
     if (!(await isAdmin(request, env))) {
-      return json(request, { ok: true, service: 'mova-flow-bridge', version: VERSION, status: 'no_ar', claimed: Boolean(claimed) })
+      return json(request, env, { ok: true, service: 'mova-flow-bridge', version: VERSION, status: 'no_ar', claimed: Boolean(claimed) })
     }
     const [events, outbox, rules] = await Promise.all([
       env.DB.prepare('SELECT COUNT(*) AS n, SUM(test) AS tests FROM events').first(),
@@ -879,7 +960,7 @@ async function handle(request, env) {
       destinations[d] = Boolean(real.url)
       devDestinations[d] = Boolean(dev.url)
     }
-    return json(request, {
+    return json(request, env, {
       ok: true, service: 'mova-flow-bridge', version: VERSION, status: 'no_ar',
       claimed: Boolean(claimed), destinationsConfigured: destinations, devDestinationsConfigured: devDestinations,
       policy: { workspaceAllowlistConfigured: allowedWorkspaces(env).length > 0, allowAnyWorkspace: String(env?.BRIDGE_ALLOW_ANY_WORKSPACE || '') === '1', destinationHostAllowlistConfigured: allowedDestinationHosts(env).length > 0, environment: String(env?.BRIDGE_ENVIRONMENT || 'nao_definido'), retentionDays: retentionDays(env), testRetentionDays: retentionDays(env, true) },
@@ -892,74 +973,74 @@ async function handle(request, env) {
   }
 
   if (path === '/setup/status' && request.method === 'GET') {
-    return json(request, { ok: true, claimed: Boolean(await getSetting(env, 'admin_key_hash')) })
+    return json(request, env, { ok: true, claimed: Boolean(await getSetting(env, 'admin_key_hash')) })
   }
   if (path === '/setup/claim' && request.method === 'POST') {
-    if (await checkRateLimit(env, request, 'claim', 10)) return tooMany(request)
+    if (await checkRateLimit(env, request, 'claim', 10)) return tooMany(request, env)
     const body = parseJson(await readBody(request))
     if (typeof body.keyHash !== 'string' || !/^[a-f0-9]{64}$/.test(body.keyHash)) {
-      return json(request, { ok: false, error: 'keyHash inválido.' }, 400)
+      return json(request, env, { ok: false, error: 'keyHash inválido.' }, 400)
     }
     const inserted = await env.DB.prepare("INSERT OR IGNORE INTO settings(key,value,updated_at) VALUES('admin_key_hash',?,?)")
       .bind(body.keyHash, nowIso()).run()
-    if (!inserted.meta?.changes) return json(request, { ok: false, error: 'Ponte já ativada. Use a chave de acesso guardada no navegador.' }, 409)
-    return json(request, { ok: true, claimed: true, message: 'Ponte ativada. A chave fica só no seu navegador.' })
+    if (!inserted.meta?.changes) return json(request, env, { ok: false, error: 'Ponte já ativada. Use a chave de acesso guardada no navegador.' }, 409)
+    return json(request, env, { ok: true, claimed: true, message: 'Ponte ativada. A chave fica só no seu navegador.' })
   }
 
   const webhook = path.match(/^\/webhooks\/(gestao|connect|generic)$/)
   if (webhook && request.method === 'POST') return handleWebhook(request, env, webhook[1])
 
   // Daqui para baixo: gestão da ponte, só com a chave de acesso.
-  if (await checkRateLimit(env, request, 'admin', 300)) return tooMany(request)
+  if (await checkRateLimit(env, request, 'admin', 300)) return tooMany(request, env)
   if (!(await isAdmin(request, env))) {
-    return json(request, { ok: false, error: 'Chave de acesso da ponte ausente ou inválida.' }, 401)
+    return json(request, env, { ok: false, error: 'Chave de acesso da ponte ausente ou inválida.' }, 401)
   }
 
   if (path === '/events' && request.method === 'GET') {
     const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 100))
     const ws = url.searchParams.get('workspaceId') || ''
-    if (ws && !WORKSPACE_ID_RE.test(ws)) return json(request, { ok: false, error: 'workspaceId inválido.' }, 400)
+    if (ws && !WORKSPACE_ID_RE.test(ws)) return json(request, env, { ok: false, error: 'workspaceId inválido.' }, 400)
     const { results } = ws
       ? await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? ORDER BY received_at DESC LIMIT ?').bind(ws, limit).all()
       : await env.DB.prepare('SELECT * FROM events ORDER BY received_at DESC LIMIT ?').bind(limit).all()
-    return json(request, { ok: true, events: results.map(eventRow) })
+    return json(request, env, { ok: true, events: results.map(eventRow) })
   }
   if (path === '/outbox' && request.method === 'GET') {
     const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 100))
     const ws = url.searchParams.get('workspaceId') || ''
-    if (ws && !WORKSPACE_ID_RE.test(ws)) return json(request, { ok: false, error: 'workspaceId inválido.' }, 400)
+    if (ws && !WORKSPACE_ID_RE.test(ws)) return json(request, env, { ok: false, error: 'workspaceId inválido.' }, 400)
     const { results } = ws
       ? await env.DB.prepare('SELECT * FROM outbox WHERE workspace_id=? ORDER BY created_at DESC LIMIT ?').bind(ws, limit).all()
       : await env.DB.prepare('SELECT * FROM outbox ORDER BY created_at DESC LIMIT ?').bind(limit).all()
-    return json(request, { ok: true, outbox: results.map(outboxRow) })
+    return json(request, env, { ok: true, outbox: results.map(outboxRow) })
   }
   const retry = path.match(/^\/outbox\/([^/]+)\/retry$/)
   if (retry && request.method === 'POST') {
     const action = await env.DB.prepare('SELECT * FROM outbox WHERE id=?').bind(decodeURIComponent(retry[1])).first()
-    if (!action) return json(request, { ok: false, error: 'Ação não encontrada.' }, 404)
+    if (!action) return json(request, env, { ok: false, error: 'Ação não encontrada.' }, 404)
     const reset = await env.DB.prepare("UPDATE outbox SET status='pendente',attempts=CASE WHEN status='falhou' THEN 0 ELSE attempts END,next_attempt_at=?,updated_at=?,claim_token=NULL,claim_expires_at=NULL WHERE id=? AND NOT (status='entregando' AND claim_expires_at IS NOT NULL AND claim_expires_at>?)")
       .bind(nowIso(), nowIso(), action.id, nowIso()).run()
-    if (!reset.meta?.changes) return json(request, { ok: false, error: 'Ação já está sendo entregue; tente de novo em instantes.' }, 409)
+    if (!reset.meta?.changes) return json(request, env, { ok: false, error: 'Ação já está sendo entregue; tente de novo em instantes.' }, 409)
     const fresh = await env.DB.prepare('SELECT * FROM outbox WHERE id=?').bind(action.id).first()
     const status = await attemptDelivery(env, fresh)
     const updated = await env.DB.prepare('SELECT * FROM outbox WHERE id=?').bind(action.id).first()
-    return json(request, { ok: true, status, outbox: outboxRow(updated) })
+    return json(request, env, { ok: true, status, outbox: outboxRow(updated) })
   }
   if (path === '/outbox/process' && request.method === 'POST') {
-    return json(request, { ok: true, processed: await processDue(env) })
+    return json(request, env, { ok: true, processed: await processDue(env) })
   }
   if (path === '/rules' && request.method === 'GET') {
-    return json(request, { ok: true, rules: await loadRules(env) })
+    return json(request, env, { ok: true, rules: await loadRules(env) })
   }
   if (path === '/rules' && request.method === 'PUT') {
     const body = parseJson(await readBody(request))
-    if (!Array.isArray(body.rules) || body.rules.length > 100) return json(request, { ok: false, error: 'Envie rules como lista de até 100 regras.' }, 400)
+    if (!Array.isArray(body.rules) || body.rules.length > 100) return json(request, env, { ok: false, error: 'Envie rules como lista de até 100 regras.' }, 400)
     const seen = new Set()
     for (const r of body.rules) {
       if (!isRecord(r) || typeof r.id !== 'string' || !WORKSPACE_ID_RE.test(r.id) || seen.has(r.id)
         || !EVENT_SOURCE[r.eventType] || !ACTION_DESTINATION[r.actionId]
         || JSON.stringify(r).length > 4000) {
-        return json(request, { ok: false, error: 'Regra inválida ou duplicada na lista.' }, 400)
+        return json(request, env, { ok: false, error: 'Regra inválida ou duplicada na lista.' }, 400)
       }
       seen.add(r.id)
     }
@@ -968,7 +1049,7 @@ async function handle(request, env) {
       env.DB.prepare('DELETE FROM rules'),
       ...body.rules.map((r) => env.DB.prepare('INSERT INTO rules(id,json,updated_at) VALUES(?,?,?)').bind(r.id, JSON.stringify(r), now)),
     ])
-    return json(request, { ok: true, rules: await loadRules(env) })
+    return json(request, env, { ok: true, rules: await loadRules(env) })
   }
   if (path === '/config' && request.method === 'GET') {
     const config = {}
@@ -985,7 +1066,7 @@ async function handle(request, env) {
         devWebhookSecretConfigured: Boolean(env[`DEV_WEBHOOK_SECRET_${suffix}`]),
       }
     }
-    return json(request, { ok: true, config })
+    return json(request, env, { ok: true, config })
   }
   if (path === '/config' && request.method === 'PUT') {
     const body = parseJson(await readBody(request))
@@ -995,9 +1076,9 @@ async function handle(request, env) {
       if (typeof item.destinationUrl === 'string') {
         const value = item.destinationUrl.trim()
         if (value) {
-          const check = validateDestinationUrl(value)
+          const check = validateDestinationUrl(value, env)
           if (!check.ok || !isDestinationHostAllowed(env, check.host)) {
-            return json(request, { ok: false, error: `URL de destino de ${d} recusada: precisa ser HTTPS pública permitida, sem credencial/query (SSRF/allowlist).` }, 400)
+            return json(request, env, { ok: false, error: `URL de destino de ${d} recusada: precisa ser HTTPS pública permitida, sem credencial/query (SSRF/allowlist).` }, 400)
           }
           await setSetting(env, `destination_url_${d}`, value.replace(/\/$/, ''))
         } else await deleteSetting(env, `destination_url_${d}`)
@@ -1007,24 +1088,24 @@ async function handle(request, env) {
         else if (typeof item[field] === 'string' && item[field]) await setSetting(env, key, await encryptSecret(env, item[field]))
       }
     }
-    return json(request, { ok: true, message: 'Configuração salva. Segredos ficam cifrados no servidor e nunca voltam para a tela.' })
+    return json(request, env, { ok: true, message: 'Configuração salva. Segredos ficam cifrados no servidor e nunca voltam para a tela.' })
   }
   if (path === '/admin/rotate-key' && request.method === 'POST') {
     const body = parseJson(await readBody(request))
-    if (typeof body.keyHash !== 'string' || !/^[a-f0-9]{64}$/.test(body.keyHash)) return json(request, { ok: false, error: 'keyHash inválido.' }, 400)
+    if (typeof body.keyHash !== 'string' || !/^[a-f0-9]{64}$/.test(body.keyHash)) return json(request, env, { ok: false, error: 'keyHash inválido.' }, 400)
     await setSetting(env, 'admin_key_hash', body.keyHash)
-    return json(request, { ok: true, message: 'Chave de acesso trocada.' })
+    return json(request, env, { ok: true, message: 'Chave de acesso trocada.' })
   }
   if (path === '/admin/retention/run' && request.method === 'POST') {
     const dryRun = url.searchParams.get('dry_run') === '1'
-    return json(request, { ok: true, ...(await purgeExpired(env, new Date(), { dryRun })) })
+    return json(request, env, { ok: true, ...(await purgeExpired(env, new Date(), { dryRun })) })
   }
   if (path === '/admin/test-data' && request.method === 'DELETE') {
     const events = await env.DB.prepare('DELETE FROM events WHERE test=1').run()
     const outbox = await env.DB.prepare('DELETE FROM outbox WHERE test=1').run()
-    return json(request, { ok: true, deletedEvents: events.meta?.changes || 0, deletedOutbox: outbox.meta?.changes || 0 })
+    return json(request, env, { ok: true, deletedEvents: events.meta?.changes || 0, deletedOutbox: outbox.meta?.changes || 0 })
   }
-  return json(request, { ok: false, error: 'Rota não encontrada.' }, 404)
+  return json(request, env, { ok: false, error: 'Rota não encontrada.' }, 404)
 }
 
 export default {
@@ -1034,7 +1115,7 @@ export default {
     } catch (error) {
       const status = error?.status || 500
       logEvent('request_error', { status })
-      return json(request, { ok: false, error: status < 500 && error instanceof Error ? error.message : 'Erro interno da ponte.' }, status)
+      return json(request, env, { ok: false, error: status < 500 && error instanceof Error ? error.message : 'Erro interno da ponte.' }, status)
     }
   },
   async scheduled(_event, env, ctx) {
