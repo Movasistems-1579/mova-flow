@@ -68,8 +68,11 @@ test('P1 base legal: sinônimo entra, forma canônica do Connect atravessa', asy
   assert.equal(normalizeLegalBasis('execucao_de_contrato'), 'execucao_contrato')
   assert.equal(normalizeLegalBasis('exercício regular de direitos'), 'exercicio_direitos')
   assert.equal(minimizePayload({ base_legal: 'Execução de Contrato' }).base_legal, 'execucao_contrato')
-  // Bases que o Connect transacional NÃO reconhece não passam mais na Ponte.
-  assert.equal(hasCommunicationBasis({ base_legal: 'protecao_do_credito', finalidade: 'confirmar orçamento' }), false)
+  // Reconciliado (Missao 3): a fixture canonica do Connect INCLUI
+  // protecao_da_vida/tutela_da_saude/protecao_do_credito (PR #4 estava certo
+  // aqui); base inventada continua bloqueada.
+  assert.equal(hasCommunicationBasis({ base_legal: 'protecao_do_credito', finalidade: 'confirmar orçamento' }), true)
+  assert.equal(hasCommunicationBasis({ base_legal: 'porque_sim', finalidade: 'confirmar orçamento' }), false)
   const env = makeEnv(); const key = await claim(env)
   const body = await (await post(env, key, env_(
     { base_legal: 'execução de contrato', finalidade: 'confirmar orçamento aprovado' }, 'evt_p1_base'))).json()

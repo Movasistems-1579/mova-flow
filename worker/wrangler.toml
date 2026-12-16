@@ -1,4 +1,4 @@
-# MOVA Flow Bridge — Ponte MOVA 0.16.1-dev (candidata P1 em branch; produção segue 0.15.1) (Cloudflare Worker + D1).
+# MOVA Flow Bridge — Ponte MOVA 0.17.0-dev (candidata Missao 3 em branch; produção segue 0.15.1) (Cloudflare Worker + D1).
 # Arquivo versionável: contém só nomes públicos (URLs e bindings).
 # NENHUM segredo aqui — segredos são `wrangler secret put` (ver worker/README.md).
 # Publicar exige autorização expressa do João.

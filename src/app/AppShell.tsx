@@ -11,6 +11,7 @@ import {
 } from '../features/workflows/editorModel.ts'
 const BridgePanel = lazy(() => import('./BridgePanel.tsx').then((m) => ({ default: m.BridgePanel })))
 const PhotoEditorPanel = lazy(() => import('./PhotoEditorPanel.tsx').then((m) => ({ default: m.PhotoEditorPanel })))
+const WorkspacesPanel = lazy(() => import('./WorkspacesPanel.tsx').then((m) => ({ default: m.WorkspacesPanel })))
 import type { BridgeEventRecord, BridgeRule } from '../features/bridge/bridgeModel.ts'
 import {
   loadBridgeConfig, loadBridgeEvents, loadBridgeQueue, loadBridgeRules, loadExecutions, loadWorkflows,
@@ -19,7 +20,7 @@ import {
 } from '../lib/localStore.ts'
 import type { BridgeConnectionConfig, BridgeOutboundAction } from '../features/bridge/bridgeTransport.ts'
 
-type Section = 'editor' | 'models' | 'automation' | 'more' | 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions'
+type Section = 'editor' | 'models' | 'automation' | 'more' | 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions' | 'workspaces'
 type PrimarySection = 'editor' | 'models' | 'automation' | 'more'
 const SECTIONS: { id: PrimarySection; label: string }[] = [
   { id: 'editor', label: 'Fotos' },
@@ -29,7 +30,7 @@ const SECTIONS: { id: PrimarySection; label: string }[] = [
 ]
 const SECTION_TITLES: Record<Section, string> = {
   editor: 'Fotos', models: 'Modelos', automation: 'Automação', more: 'Mais',
-  overview: 'Automação', flows: 'Fluxos', bridge: 'Ponte MOVA',
+  overview: 'Automação', flows: 'Fluxos', bridge: 'Ponte MOVA', workspaces: 'Workspaces',
   integrations: 'Integrações', executions: 'Execuções',
 }
 const MOBILE_NAV: { id: PrimarySection; label: string; icon: string }[] = [
@@ -267,7 +268,7 @@ export function AppShell() {
         </header>
         {notice && <p className="notice" role="status">{notice}</p>}
         <div className="view" key={editing ? `edit-${editing.id}` : running ? `run-${running.id}` : section}>
-        {['flows', 'bridge', 'executions', 'integrations'].includes(section) && !editing && !running && (
+        {['flows', 'bridge', 'executions', 'integrations', 'workspaces'].includes(section) && !editing && !running && (
           <div className="toolbar automation-back">
             <button type="button" className="btn" onClick={() => go('automation')}>← Automação</button>
           </div>
@@ -278,7 +279,7 @@ export function AppShell() {
         {section === 'automation' && !editing && !running && (<>
           <AutomationHub stats={stats} bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
             onOpenBridge={() => go('bridge')} onOpenFlows={() => go('flows')}
-            onOpenExecutions={() => go('executions')} onOpenIntegrations={() => go('integrations')}
+            onOpenExecutions={() => go('executions')} onOpenIntegrations={() => go('integrations')} onOpenWorkspaces={() => go('workspaces')}
             onCreate={createWorkflow} />
           <Overview stats={stats} workflows={workflows} executions={executions}
             bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
@@ -329,6 +330,11 @@ export function AppShell() {
           <Suspense fallback={<p className="muted">Abrindo o editor de fotos…</p>}><PhotoEditorPanel key={`${editorFormat}-${editorTemplate ?? 'salvo'}`} initialFormat={editorFormat} initialTemplate={editorTemplate} /></Suspense>
         )}
         {section === 'integrations' && !editing && !running && <Integrations />}
+        {section === 'workspaces' && !editing && !running && (
+          <Suspense fallback={<p className="muted">Abrindo workspaces…</p>}>
+            <WorkspacesPanel onNotice={setNotice} />
+          </Suspense>
+        )}
         {section === 'executions' && !editing && !running && (
           <ExecutionList executions={executions} selected={selectedExecution}
             onSelect={(e) => setSelectedExecutionId(e?.id ?? null)}
@@ -343,7 +349,7 @@ export function AppShell() {
             }} />
         )}
         </div>
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.18.3-dev · PONTE NO CLOUDFLARE</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.19.0-dev · PONTE NO CLOUDFLARE</footer>
       </section>
       <nav className="mobile-nav" aria-label="Navegação principal no celular">
         {MOBILE_NAV.map((item) => {
@@ -402,13 +408,14 @@ function AutomationHub(props: {
   stats: { flows: number; active: number; executions: number; waitingApproval: number; waiting: number }
   bridgeRules: BridgeRule[]; bridgeEvents: BridgeEventRecord[]
   onOpenBridge: () => void; onOpenFlows: () => void; onOpenExecutions: () => void
-  onOpenIntegrations: () => void; onCreate: () => void
+  onOpenIntegrations: () => void; onOpenWorkspaces: () => void; onCreate: () => void
 }) {
   const cards = [
     { name: 'Ponte MOVA', detail: `${props.bridgeRules.filter((r) => r.enabled).length} regra(s) ativa(s) · Gestão ↔ Connect`, action: props.onOpenBridge, label: 'Abrir ponte' },
     { name: 'Fluxos', detail: `${props.stats.flows} fluxo(s) · ${props.stats.active} ativo(s) neste navegador`, action: props.onOpenFlows, label: 'Ver fluxos' },
     { name: 'Execuções', detail: `${props.stats.executions} execução(ões) · ${props.stats.waitingApproval + props.stats.waiting} aguardando você`, action: props.onOpenExecutions, label: 'Ver execuções' },
     { name: 'Integrações', detail: 'O que está ligado, o que falta plugar e os limites reais.', action: props.onOpenIntegrations, label: 'Ver integrações' },
+    { name: 'Workspaces', detail: 'Empresas independentes, fluxos, histórico e limites (dev local).', action: props.onOpenWorkspaces, label: 'Abrir workspaces' },
   ]
   return (
     <section className="automation-hub" aria-labelledby="automacao-titulo">
@@ -459,7 +466,7 @@ function More(props: {
           </label>
         </div></article>
       <article className="flow-card"><h2>Versão</h2>
-        <p className="muted">MOVA Flow 0.18.3-dev · Fotos como tela principal · Montserrat na aba Fotos.</p></article>
+        <p className="muted">MOVA Flow 0.19.0-dev · Fotos como tela principal · Montserrat na aba Fotos.</p></article>
     </div>
   </>)
 }
