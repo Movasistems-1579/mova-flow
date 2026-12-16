@@ -3,7 +3,7 @@
 // regras, grava evento + ação na caixa de saída e entrega quando há destino
 // configurado. Sem destino, a ação fica aguardando — nunca finge envio.
 
-export const VERSION = '0.14.0'
+export const VERSION = '0.15.1'
 const MAX_BODY = 64 * 1024
 const ALLOWED_ORIGINS = new Set([
   'https://mova-flow.pages.dev',
