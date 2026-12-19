@@ -1,0 +1,43 @@
+name: CI MOVA Flow (sem deploy)
+
+# Somente verificação: typecheck, testes e build.
+# Este workflow NÃO publica nada (sem Pages, sem Cloudflare, sem push).
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22  # node:sqlite dos testes do Worker exige >=22.5
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Verificação estática (sem segredo, sem deploy)
+        run: npm run lint
+      - name: Auditoria de dependências
+        run: npm audit --audit-level=high
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Testes (app)
+        run: npm test
+      - name: Testes (engine + PWA)
+        run: npm run test:engine
+      - name: Testes (ponte/worker)
+        run: npm run test:worker
+      - name: Build (sem publicar)
+        run: npm run build
