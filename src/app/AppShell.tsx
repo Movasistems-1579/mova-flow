@@ -11,14 +11,18 @@ import {
 } from '../features/workflows/editorModel.ts'
 const BridgePanel = lazy(() => import('./BridgePanel.tsx').then((m) => ({ default: m.BridgePanel })))
 const PhotoEditorPanel = lazy(() => import('./PhotoEditorPanel.tsx').then((m) => ({ default: m.PhotoEditorPanel })))
+const WorkspacesPanel = lazy(() => import('./WorkspacesPanel.tsx').then((m) => ({ default: m.WorkspacesPanel })))
+const AutomationsPanel = lazy(() => import('./AutomationsPanel.tsx').then((m) => ({ default: m.AutomationsPanel })))
+import { AccountPanel, AuthGate, type AccountContext } from './AccountPanel.tsx'
 import type { BridgeEventRecord, BridgeRule } from '../features/bridge/bridgeModel.ts'
 import {
   loadBridgeConfig, loadBridgeEvents, loadBridgeQueue, loadBridgeRules, loadExecutions, loadWorkflows,
   saveBridgeConfig, saveBridgeEvents, saveBridgeQueue, saveBridgeRules, saveExecutions, saveWorkflows,
+  buildLocalBackup, parseLocalBackup,
 } from '../lib/localStore.ts'
 import type { BridgeConnectionConfig, BridgeOutboundAction } from '../features/bridge/bridgeTransport.ts'
 
-type Section = 'editor' | 'models' | 'automation' | 'more' | 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions'
+type Section = 'editor' | 'models' | 'automation' | 'more' | 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions' | 'workspaces' | 'account'
 type PrimarySection = 'editor' | 'models' | 'automation' | 'more'
 const SECTIONS: { id: PrimarySection; label: string }[] = [
   { id: 'editor', label: 'Fotos' },
@@ -28,8 +32,8 @@ const SECTIONS: { id: PrimarySection; label: string }[] = [
 ]
 const SECTION_TITLES: Record<Section, string> = {
   editor: 'Fotos', models: 'Modelos', automation: 'Automação', more: 'Mais',
-  overview: 'Automação', flows: 'Fluxos', bridge: 'Ponte MOVA',
-  integrations: 'Integrações', executions: 'Execuções',
+  overview: 'Automação', flows: 'Fluxos', bridge: 'Ponte MOVA', workspaces: 'Workspaces',
+  integrations: 'Integrações', executions: 'Execuções', account: 'Conta e empresa',
 }
 const MOBILE_NAV: { id: PrimarySection; label: string; icon: string }[] = [
   { id: 'editor', label: 'Fotos', icon: 'M4 5h16v14H4zM4 15l5-5 3 3 3-3 5 5M9 9h.01' },
@@ -61,6 +65,10 @@ function ValuesTable({ values }: { values: Record<string, unknown> }) {
 }
 
 export function AppShell() {
+  return <AuthGate>{(ctx) => <AppShellInner ctx={ctx} />}</AuthGate>
+}
+function AppShellInner(props: { ctx: AccountContext }) {
+  const { ctx } = props
   const [section, setSection] = useState<Section>('editor')
   const [editorFormat, setEditorFormat] = useState<'vertical' | 'square'>('vertical')
   const [editorTemplate, setEditorTemplate] = useState<string | undefined>(undefined)
@@ -191,6 +199,42 @@ export function AppShell() {
     setSelectedExecutionId(execution.id)
     setNotice(noticeForExecution(execution.workflowName, result))
   }
+  async function rerunExecution(execution: StoredExecution) {
+    const workflow = workflows.find((w) => w.id === execution.workflowId)
+    const definition = execution.definition ?? (workflow ? toDefinition(workflow) : null)
+    if (!definition) {
+      setNotice('Não foi possível reexecutar: a definição guardada desta execução não está disponível.')
+      return
+    }
+    const startedAt = new Date().toISOString()
+    const result = await executeWorkflow(definition, { input: execution.input })
+    const fallback: StoredWorkflow = workflow ?? {
+      id: execution.workflowId, name: execution.workflowName, description: '', status: 'active',
+      createdAt: execution.startedAt, updatedAt: execution.startedAt, steps: [], sampleInputText: '',
+    }
+    const fresh = executionFromResult(fallback, execution.input, startedAt, result)
+    fresh.definition = definition
+    setExecutions((p) => [fresh, ...p]); setSelectedExecutionId(fresh.id)
+    setNotice(`Reexecução de "${execution.workflowName}" com a mesma entrada: ${noticeForExecution(execution.workflowName, result)}`)
+  }
+  function exportBackup() {
+    const backup = buildLocalBackup({ workflows, executions, bridgeRules })
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url; a.download = `mova-flow-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click()
+    URL.revokeObjectURL(url)
+    setNotice('Backup local exportado (fluxos, execuções e regras; sem chave nem segredo).')
+  }
+  async function importBackup(file: File) {
+    const parsed = parseLocalBackup(await file.text())
+    if (!parsed.ok) { setNotice(`Importação recusada: ${parsed.error}`); return }
+    const b = parsed.backup
+    if (!window.confirm(`Substituir os dados deste navegador pelo backup de ${b.exportedAt}? (${b.workflows.length} fluxo(s), ${b.executions.length} execução(ões), ${b.bridgeRules.length} regra(s))`)) return
+    setWorkflows(b.workflows); setExecutions(b.executions); setBridgeRules(b.bridgeRules)
+    setSelectedExecutionId(null)
+    setNotice('Backup local importado. A chave da ponte não faz parte do backup.')
+  }
   // Esperas vencidas retomam ao abrir o app e na verificação periódica (sem servidor).
   useEffect(() => {
     const checkDueWaits = () => {
@@ -226,11 +270,12 @@ export function AppShell() {
         <header className="topbar">
           <div><span className="eyebrow">MOVA FLOW</span>
             <h1>{editing ? 'Editar fluxo' : running ? 'Executar fluxo' : title}</h1></div>
-          <span className="env-pill">LOCAL · SEM BACKEND</span>
+          <span className="env-pill">{ctx.account.workspace.name} · {ctx.account.user.email}</span>
+          <button type="button" className="btn btn-small" onClick={() => void ctx.logout()}>Sair</button>
         </header>
         {notice && <p className="notice" role="status">{notice}</p>}
         <div className="view" key={editing ? `edit-${editing.id}` : running ? `run-${running.id}` : section}>
-        {['flows', 'bridge', 'executions', 'integrations'].includes(section) && !editing && !running && (
+        {['flows', 'bridge', 'executions', 'integrations', 'workspaces'].includes(section) && !editing && !running && (
           <div className="toolbar automation-back">
             <button type="button" className="btn" onClick={() => go('automation')}>← Automação</button>
           </div>
@@ -241,8 +286,11 @@ export function AppShell() {
         {section === 'automation' && !editing && !running && (<>
           <AutomationHub stats={stats} bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
             onOpenBridge={() => go('bridge')} onOpenFlows={() => go('flows')}
-            onOpenExecutions={() => go('executions')} onOpenIntegrations={() => go('integrations')}
+            onOpenExecutions={() => go('executions')} onOpenIntegrations={() => go('integrations')} onOpenWorkspaces={() => go('workspaces')}
             onCreate={createWorkflow} />
+          <Suspense fallback={<p className="muted">Abrindo automações…</p>}>
+            <AutomationsPanel workspaceId={ctx.account.workspace.id} workspaceName={ctx.account.workspace.name} />
+          </Suspense>
           <Overview stats={stats} workflows={workflows} executions={executions}
             bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
             onCreate={createWorkflow} onOpenFlows={() => go('flows')} onOpenBridge={() => go('bridge')}
@@ -252,7 +300,8 @@ export function AppShell() {
         </>)}
         {section === 'more' && !editing && !running && (
           <More onOpenEditor={() => go('editor')} onOpenModels={() => go('models')}
-            onOpenAutomation={() => go('automation')} onOpenBridge={() => go('bridge')} />
+            onOpenAutomation={() => go('automation')} onOpenBridge={() => go('bridge')} onOpenAccount={() => go('account')}
+            onExportBackup={exportBackup} onImportBackup={(f) => void importBackup(f)} />
         )}
         {section === 'overview' && !editing && !running && (
           <Overview stats={stats} workflows={workflows} executions={executions}
@@ -291,12 +340,24 @@ export function AppShell() {
           <Suspense fallback={<p className="muted">Abrindo o editor de fotos…</p>}><PhotoEditorPanel key={`${editorFormat}-${editorTemplate ?? 'salvo'}`} initialFormat={editorFormat} initialTemplate={editorTemplate} /></Suspense>
         )}
         {section === 'integrations' && !editing && !running && <Integrations />}
+        {section === 'account' && !editing && !running && (
+          <AccountPanel ctx={ctx} onNotice={setNotice} />
+        )}
+        {section === 'workspaces' && !editing && !running && (
+          <Suspense fallback={<p className="muted">Abrindo workspaces…</p>}>
+            <WorkspacesPanel onNotice={setNotice} store={ctx.service.store}
+              userId={ctx.account.user.id} workspaceId={ctx.account.workspace.id}
+              persistExternal={ctx.persist}
+              onWorkspaceChange={(id) => { void ctx.service.switchWorkspace(ctx.account.token, id).then(ctx.setAccount).catch((e) => setNotice(e instanceof Error ? e.message : 'Não foi possível trocar de empresa.')) }} />
+          </Suspense>
+        )}
         {section === 'executions' && !editing && !running && (
           <ExecutionList executions={executions} selected={selectedExecution}
             onSelect={(e) => setSelectedExecutionId(e?.id ?? null)}
             onApprove={(e) => void resumeExecution(e, { decision: 'approved' })}
             onReject={(e) => void resumeExecution(e, { decision: 'rejected' })}
             onAdvanceWait={(e) => void resumeExecution(e, { advanceWaitNow: true })}
+            onRerun={(e) => void rerunExecution(e)}
             onClear={() => {
               if (window.confirm('Limpar todo o histórico de execuções deste navegador?')) {
                 setExecutions([]); setSelectedExecutionId(null); setNotice('Histórico de execuções limpo.')
@@ -304,7 +365,7 @@ export function AppShell() {
             }} />
         )}
         </div>
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.18.1 · PONTE NO CLOUDFLARE</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.21.0-dev · MELHORIAS DEV</footer>
       </section>
       <nav className="mobile-nav" aria-label="Navegação principal no celular">
         {MOBILE_NAV.map((item) => {
@@ -363,13 +424,14 @@ function AutomationHub(props: {
   stats: { flows: number; active: number; executions: number; waitingApproval: number; waiting: number }
   bridgeRules: BridgeRule[]; bridgeEvents: BridgeEventRecord[]
   onOpenBridge: () => void; onOpenFlows: () => void; onOpenExecutions: () => void
-  onOpenIntegrations: () => void; onCreate: () => void
+  onOpenIntegrations: () => void; onOpenWorkspaces: () => void; onCreate: () => void
 }) {
   const cards = [
     { name: 'Ponte MOVA', detail: `${props.bridgeRules.filter((r) => r.enabled).length} regra(s) ativa(s) · Gestão ↔ Connect`, action: props.onOpenBridge, label: 'Abrir ponte' },
     { name: 'Fluxos', detail: `${props.stats.flows} fluxo(s) · ${props.stats.active} ativo(s) neste navegador`, action: props.onOpenFlows, label: 'Ver fluxos' },
     { name: 'Execuções', detail: `${props.stats.executions} execução(ões) · ${props.stats.waitingApproval + props.stats.waiting} aguardando você`, action: props.onOpenExecutions, label: 'Ver execuções' },
     { name: 'Integrações', detail: 'O que está ligado, o que falta plugar e os limites reais.', action: props.onOpenIntegrations, label: 'Ver integrações' },
+    { name: 'Workspaces', detail: 'Empresas independentes, fluxos, histórico e limites (dev local).', action: props.onOpenWorkspaces, label: 'Abrir workspaces' },
   ]
   return (
     <section className="automation-hub" aria-labelledby="automacao-titulo">
@@ -390,7 +452,8 @@ function AutomationHub(props: {
 }
 
 function More(props: {
-  onOpenEditor: () => void; onOpenModels: () => void; onOpenAutomation: () => void; onOpenBridge: () => void
+  onOpenEditor: () => void; onOpenModels: () => void; onOpenAutomation: () => void; onOpenBridge: () => void; onOpenAccount: () => void
+  onExportBackup: () => void; onImportBackup: (file: File) => void
 }) {
   return (<>
     <section className="welcome">
@@ -405,12 +468,24 @@ function More(props: {
     </section>
     <div className="flow-grid more-grid">
       <article className="flow-card"><h2>Onde ficam os dados</h2>
-        <p className="muted">Fotos editadas ficam só neste aparelho. Fluxos, execuções, regras locais e a chave da ponte ficam neste navegador; a ponte usa backend no Cloudflare.</p></article>
+        <p className="muted">Fotos editadas ficam só neste aparelho. Nesta candidata dev, conta/empresa ficam em ambiente descartável local; produção e Ponte 0.15.1 não são tocadas.</p></article>
       <article className="flow-card"><h2>Ponte MOVA</h2>
         <p className="muted">Gestão e Connect se falam pela ponte, com aprovação e registro. Mensagem real só sai depois das validações e da sua aprovação.</p>
         <button type="button" className="btn" onClick={props.onOpenBridge}>Abrir Ponte MOVA</button></article>
+      <article className="flow-card"><h2>Backup local</h2>
+        <p className="muted">Exporte fluxos, execuções e regras deste navegador (sem chave nem segredo) e importe em outro aparelho. Com login dev por convite; sessão fica só em memória e some ao recarregar.</p>
+        <div className="actions wrap">
+          <button type="button" className="btn" onClick={props.onExportBackup}>Exportar backup</button>
+          <label className="btn">Importar backup
+            <input type="file" accept="application/json" hidden
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onImportBackup(f); e.target.value = '' }} />
+          </label>
+        </div></article>
+      <article className="flow-card"><h2>Conta e empresa</h2>
+        <p className="muted">Empresa ativa, pessoas, convites, papéis, MFA e importação local explícita.</p>
+        <button type="button" className="btn" onClick={props.onOpenAccount}>Abrir conta e empresa</button></article>
       <article className="flow-card"><h2>Versão</h2>
-        <p className="muted">MOVA Flow 0.18.1 · Fotos como tela principal · Montserrat na aba Fotos.</p></article>
+        <p className="muted">MOVA Flow 0.21.0-dev · Melhorias 18/12 · Fotos como tela principal após login · Montserrat na aba Fotos.</p></article>
     </div>
   </>)
 }
@@ -788,7 +863,7 @@ function ExecutionList(props: {
   executions: StoredExecution[]; selected: StoredExecution | null
   onSelect: (e: StoredExecution | null) => void; onClear: () => void
   onApprove: (e: StoredExecution) => void; onReject: (e: StoredExecution) => void
-  onAdvanceWait: (e: StoredExecution) => void
+  onAdvanceWait: (e: StoredExecution) => void; onRerun: (e: StoredExecution) => void
 }) {
   const { executions, selected } = props
   const approvals = executions.filter((e) => e.status === 'waiting_approval' && e.pending?.kind === 'approval')
@@ -851,6 +926,13 @@ function ExecutionList(props: {
             <h2 id="detalhe-execucao">{selected.workflowName}</h2>
             <p className="muted">{EXECUTION_STATUS_LABELS[selected.status]} · início {formatDate(selected.startedAt)}</p>
             {selected.error && <p className="warning" role="alert">{selected.error}</p>}
+            {(selected.status === 'failed' || selected.status === 'rejected') && (
+              <div className="actions wrap">
+                <button type="button" className="btn btn-dark" onClick={() => props.onRerun(selected)}>
+                  Executar de novo com a mesma entrada
+                </button>
+              </div>
+            )}
             {selected.pending?.kind === 'approval' && (
               <div className="panel-error inline">
                 <p><strong>{selected.pending.title}</strong></p>

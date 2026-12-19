@@ -122,3 +122,28 @@ assinados de verdade, idempotência e retry foram provados com falha induzida, o
 histórico no servidor mostra a trilha completa por workspace, LGPD/descadastramento
 estão funcionando no Connect, e existe monitoramento + forma de desligar. Antes disso,
 o nome certo é **ponte preparada/simulada** — como está hoje.
+
+## 9. Deploy dev executado em 15/12/2026 (aprovado pelo João)
+
+- Ponte `mova-flow-bridge` v0.15.0: fallback DEV de destinos/segredos via
+  bindings/secrets do próprio Worker (`DEV_DESTINATION_URL_*`,
+  `DEV_DESTINATION_SECRET_*`, `DEV_WEBHOOK_SECRET_*`), usado só quando a
+  configuração da tela (D1) está vazia. Evento de teste assinado só entrega a
+  destino dev, nunca a destino de produção. Claim, D1, cron e
+  `BRIDGE_MASTER_KEY` preservados; chave do navegador não foi pedida.
+- Connect dev: `https://mova-connect-bridge-dev.jotav031501.workers.dev`
+  (Worker separado + D1 dev, flag ligada só nele, `aguardando_envio`, sem
+  e-mail/WhatsApp). Produção `mova-connect` intocada.
+- Gestão dev: `https://mova-gestao-bridge-dev.jotav031501.workers.dev`
+  (Worker separado + D1 dev, mesmo contrato da branch dev; Supabase de
+  produção intocado, migration não aplicada).
+- Teste atravessando (IDs `teste-dev-1797345651-*`, simulated/test):
+  `orcamento.aprovado` Gestão dev → ponte → Connect dev `aguardando_envio`;
+  `contato.novo_lead` e `contato.respondeu` Connect dev → ponte → Gestão dev
+  `registrada`; duplicado ignorado; sem consentimento bloqueado (LGPD);
+  sem assinatura 401. Contadores ponte: events 0→4 (4 de teste), outbox 3,
+  delivered 3, waitingDestination 0. Dados de teste ficam marcados; limpeza
+  pela tela Ponte MOVA (chave dele) quando quiser.
+- Falta produção: destinos/segredos reais pela tela, Supabase dev do Gestão
+  + migration, envio real Connect (Brevo) validado, merge aprovado das
+  branches dev.

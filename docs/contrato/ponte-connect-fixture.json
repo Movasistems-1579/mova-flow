@@ -1,0 +1,648 @@
+{
+  "contrato": "ponte-connect",
+  "versao": 3,
+  "descricao": "Fixture canonica unica do contrato Ponte (Flow) -> Connect, v3 (Missao 8). Copias em Flow e Connect devem ser byte a byte identicas (sha256 conferido nos testes dos dois repos). Dados ficticios. Substitui as duas copias divergentes v2: casos de acao do Connect + casos de envelope/origem do Flow, com semantica unica de origem.",
+  "origem": {
+    "evento": {
+      "campo": "source",
+      "valores": [
+        "gestao",
+        "connect",
+        "generic"
+      ],
+      "regra": "source do envelope do evento, conferido contra catalogo de tipos e rota /webhooks/:source sob HMAC; e o unico responsavel pela origem."
+    },
+    "acao": {
+      "campo_canonico": "causedBySource",
+      "aliases_aceitos": [
+        "source",
+        "origemEvento"
+      ],
+      "valores": [
+        "gestao",
+        "connect",
+        "flow",
+        "generic",
+        "manual"
+      ],
+      "obrigatorio_quando": "causedByEventId presente no envelope da acao",
+      "regra": "Ponte copia source do evento para causedBySource da acao e injeta data.origem = source. Nunca inferir de prefixo do id."
+    },
+    "divergencia": "data.origem ou data.source divergente do source do envelope = envelope rejeitado (400), fail-closed. causedBySource invalido ou divergente de alias = acao recusada.",
+    "detalhe_captacao": "origem_consentimento (ex.: formulario_site); nunca data.origem.",
+    "id": "formato livre e opaco; nenhum prefixo (gestao_ etc.) e exigido nem interpretado.",
+    "legado_outbox": "retry de acao gravada antes da injecao recebe origem do evento registrado (events.source)."
+  },
+  "envelope_evento": {
+    "obrigatorios": [
+      "version=1",
+      "id",
+      "type",
+      "source",
+      "workspaceId",
+      "occurredAt",
+      "data"
+    ],
+    "opcionais": [
+      "simulated"
+    ]
+  },
+  "envelope_acao": {
+    "obrigatorios": [
+      "id",
+      "type",
+      "workspaceId",
+      "data"
+    ],
+    "obrigatorios_quando_causedByEventId": [
+      "causedBySource"
+    ],
+    "opcionais": [
+      "causedByEventId",
+      "ruleId",
+      "simulated",
+      "source (alias de causedBySource)",
+      "origemEvento (alias de causedBySource)"
+    ]
+  },
+  "identificacao": {
+    "usuario": "nenhum campo de usuario/claims atravessa a Ponte; identidade e responsabilidade de cada produto (Gestao/Connect), nunca da fixture.",
+    "empresa": "workspaceId identifica a empresa/workspace nos dois envelopes; empresa (nome) em data e apenas rotulo ficticio de exibicao.",
+    "claims": "sem claims JWT no contrato Ponte->Connect; autenticacao entre servicos e HMAC do envelope."
+  },
+  "base_legal_canonica": [
+    "consentimento",
+    "execucao_contrato",
+    "procedimentos_preliminares_contrato",
+    "obrigacao_legal",
+    "exercicio_direitos",
+    "legitimo_interesse",
+    "protecao_da_vida",
+    "tutela_da_saude",
+    "protecao_do_credito"
+  ],
+  "base_legal_apelidos_aceitos_e_normalizados": {
+    "execucao_de_contrato": "execucao_contrato",
+    "execucao_do_contrato": "execucao_contrato",
+    "execução de contrato": "execucao_contrato",
+    "exercicio_regular_de_direitos": "exercicio_direitos",
+    "procedimentos_preliminares_relacionados_a_contrato": "procedimentos_preliminares_contrato"
+  },
+  "campos_que_a_minimizacao_da_ponte_deve_preservar": [
+    "aprovacao_parcial",
+    "base_legal",
+    "bloqueado",
+    "canal_aprovacao",
+    "categoria",
+    "cliente",
+    "consentimento",
+    "consentimento_em",
+    "contato_id",
+    "descadastrado",
+    "empresa",
+    "finalidade",
+    "forma_pagamento",
+    "modelo",
+    "nome",
+    "opt_out",
+    "orcamento",
+    "orcamento_id",
+    "origem",
+    "origem_consentimento",
+    "prazo",
+    "prazo_entrega",
+    "prova_ref",
+    "simulated",
+    "test",
+    "teste_sem_cliente_real",
+    "titulo",
+    "total_original",
+    "valor"
+  ],
+  "campos_envelope_que_a_ponte_deve_preservar": [
+    "id",
+    "type",
+    "workspaceId",
+    "causedByEventId",
+    "causedBySource",
+    "ruleId",
+    "simulated"
+  ],
+  "casos": [
+    {
+      "data": {
+        "base_legal": "execucao_contrato",
+        "cliente": "Cliente Fictício",
+        "consentimento": false,
+        "empresa": "MOVESCOLAR",
+        "finalidade": "confirmacao_orcamento_aprovado",
+        "modelo": "orcamento_aprovado",
+        "orcamento": "ORC-FICT-001",
+        "valor": 8500
+      },
+      "esperado": {
+        "baseLegal": "execucao_contrato",
+        "categoria": "transacional",
+        "ok": true,
+        "envelope_valido": true,
+        "origemEvento": "gestao",
+        "origem": "gestao"
+      },
+      "nome": "id_sem_prefixo_com_origem_explicita_gestao",
+      "envelope": {
+        "id": "act_fict_001",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_001",
+        "causedBySource": "gestao"
+      }
+    },
+    {
+      "data": {
+        "base_legal": "execucao_de_contrato",
+        "cliente": "Cliente Fictício",
+        "consentimento": false,
+        "finalidade": "confirmacao_orcamento_aprovado",
+        "modelo": "orcamento_aprovado"
+      },
+      "esperado": {
+        "baseLegal": "execucao_contrato",
+        "categoria": "transacional",
+        "ok": true,
+        "envelope_valido": true,
+        "origemEvento": "gestao",
+        "origem": "gestao"
+      },
+      "nome": "ponte_apelido_execucao_de_contrato",
+      "envelope": {
+        "id": "act_fict_002",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_002",
+        "causedBySource": "gestao"
+      }
+    },
+    {
+      "data": {
+        "base_legal": "execução de contrato",
+        "cliente": "Cliente Fictício",
+        "consentimento": false,
+        "finalidade": "confirmacao_orcamento_aprovado",
+        "modelo": "orcamento_aprovado"
+      },
+      "esperado": {
+        "baseLegal": "execucao_contrato",
+        "categoria": "transacional",
+        "ok": true,
+        "envelope_valido": true,
+        "origemEvento": "gestao",
+        "origem": "gestao"
+      },
+      "nome": "base_legal_texto_livre_com_acento",
+      "envelope": {
+        "id": "act_fict_003",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_003",
+        "causedBySource": "gestao"
+      }
+    },
+    {
+      "data": {
+        "base_legal": "execucao_contrato",
+        "cliente": "Cliente Fictício",
+        "consentimento": false,
+        "descadastrado": true,
+        "finalidade": "confirmacao_orcamento_aprovado",
+        "modelo": "orcamento_aprovado"
+      },
+      "esperado": {
+        "codigo": "descadastrado",
+        "ok": false,
+        "envelope_valido": true,
+        "origemEvento": "gestao"
+      },
+      "nome": "descadastrado_raiz_bloqueia",
+      "envelope": {
+        "id": "act_fict_004",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_004",
+        "causedBySource": "gestao"
+      }
+    },
+    {
+      "data": {
+        "base_legal": "execucao_contrato",
+        "cliente": "Cliente Fictício",
+        "consentimento": false,
+        "destinatario": {
+          "email": "cliente@exemplo.invalid",
+          "opt_out": true
+        },
+        "finalidade": "confirmacao_orcamento_aprovado",
+        "modelo": "orcamento_aprovado"
+      },
+      "esperado": {
+        "codigo": "descadastrado",
+        "ok": false,
+        "envelope_valido": true,
+        "origemEvento": "gestao"
+      },
+      "nome": "descadastrado_aninhado_destinatario_bloqueia",
+      "envelope": {
+        "id": "act_fict_005",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_005",
+        "causedBySource": "gestao"
+      }
+    },
+    {
+      "data": {
+        "base_legal": "consentimento",
+        "categoria": "marketing",
+        "cliente": "Cliente Fictício",
+        "consentimento": true,
+        "finalidade": "campanha_relacionamento",
+        "modelo": "campanha",
+        "origem_consentimento": "formulario_site"
+      },
+      "esperado": {
+        "codigo": "lgpd_marketing_sem_prova",
+        "ok": false,
+        "envelope_valido": true,
+        "origemEvento": "connect"
+      },
+      "nome": "marketing_sem_prova_bloqueia",
+      "envelope": {
+        "id": "act_fict_006",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_006",
+        "causedBySource": "connect"
+      }
+    },
+    {
+      "data": {
+        "base_legal": "consentimento",
+        "categoria": "marketing",
+        "cliente": "Cliente Fictício",
+        "consentimento": true,
+        "consentimento_em": "2026-12-01T12:00:00-03:00",
+        "finalidade": "campanha_relacionamento",
+        "modelo": "campanha",
+        "prova_ref": "form-ficticio-001",
+        "origem_consentimento": "formulario_site"
+      },
+      "esperado": {
+        "baseLegal": "consentimento",
+        "categoria": "marketing",
+        "ok": true,
+        "envelope_valido": true,
+        "origemEvento": "connect",
+        "origem": "formulario_site"
+      },
+      "nome": "marketing_com_prova_passa",
+      "envelope": {
+        "id": "act_fict_007",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_007",
+        "causedBySource": "connect"
+      }
+    },
+    {
+      "data": {
+        "base_legal": "porque_sim",
+        "cliente": "Cliente Fictício",
+        "consentimento": false,
+        "finalidade": "confirmacao_orcamento_aprovado",
+        "modelo": "orcamento_aprovado"
+      },
+      "esperado": {
+        "codigo": "lgpd_base_legal_invalida",
+        "ok": false,
+        "envelope_valido": true,
+        "origemEvento": "gestao"
+      },
+      "nome": "base_legal_inventada_bloqueia",
+      "envelope": {
+        "id": "act_fict_008",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_008",
+        "causedBySource": "gestao"
+      }
+    },
+    {
+      "nome": "id_com_prefixo_sem_origem_explicita_recusa",
+      "envelope": {
+        "id": "act_fict_101",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "gestao_orcamento_aprovado_999"
+      },
+      "data": {
+        "base_legal": "execucao_contrato",
+        "cliente": "Cliente Fictício",
+        "consentimento": false,
+        "empresa": "MOVESCOLAR",
+        "finalidade": "confirmacao_orcamento_aprovado",
+        "modelo": "orcamento_aprovado",
+        "orcamento": "ORC-FICT-002",
+        "valor": 8500
+      },
+      "esperado": {
+        "ok": false,
+        "envelope_valido": false,
+        "codigo": "origem_evento_ausente",
+        "codigo_lgpd": "lgpd_sem_origem"
+      }
+    },
+    {
+      "nome": "origem_evento_invalida_recusa",
+      "envelope": {
+        "id": "act_fict_102",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_102",
+        "causedBySource": "desconhecida"
+      },
+      "data": {
+        "base_legal": "execucao_contrato",
+        "cliente": "Cliente Fictício",
+        "consentimento": false,
+        "empresa": "MOVESCOLAR",
+        "finalidade": "confirmacao_orcamento_aprovado",
+        "modelo": "orcamento_aprovado",
+        "orcamento": "ORC-FICT-002",
+        "valor": 8500
+      },
+      "esperado": {
+        "ok": false,
+        "envelope_valido": false,
+        "codigo": "origem_evento_invalida",
+        "codigo_lgpd": "lgpd_origem_evento_invalida"
+      }
+    },
+    {
+      "nome": "origem_evento_divergente_recusa",
+      "envelope": {
+        "id": "act_fict_103",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_103",
+        "causedBySource": "gestao",
+        "source": "connect"
+      },
+      "data": {
+        "base_legal": "execucao_contrato",
+        "cliente": "Cliente Fictício",
+        "consentimento": false,
+        "empresa": "MOVESCOLAR",
+        "finalidade": "confirmacao_orcamento_aprovado",
+        "modelo": "orcamento_aprovado",
+        "orcamento": "ORC-FICT-002",
+        "valor": 8500
+      },
+      "esperado": {
+        "ok": false,
+        "envelope_valido": false,
+        "codigo": "origem_evento_divergente"
+      }
+    },
+    {
+      "nome": "alias_source_id_opaco_passa",
+      "envelope": {
+        "id": "act_fict_104",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_104",
+        "source": "gestao"
+      },
+      "data": {
+        "base_legal": "execucao_contrato",
+        "cliente": "Cliente Fictício",
+        "consentimento": false,
+        "empresa": "MOVESCOLAR",
+        "finalidade": "confirmacao_orcamento_aprovado",
+        "modelo": "orcamento_aprovado",
+        "orcamento": "ORC-FICT-002",
+        "valor": 8500
+      },
+      "esperado": {
+        "ok": true,
+        "envelope_valido": true,
+        "baseLegal": "execucao_contrato",
+        "categoria": "transacional",
+        "origem": "gestao",
+        "origemEvento": "gestao"
+      }
+    },
+    {
+      "nome": "origem_connect_id_opaco_transacional_passa",
+      "envelope": {
+        "id": "act_fict_105",
+        "type": "connect.enviar_mensagem",
+        "workspaceId": "empresa_ficticia",
+        "causedByEventId": "evt_opaco_105",
+        "causedBySource": "connect"
+      },
+      "data": {
+        "base_legal": "execucao_contrato",
+        "cliente": "Cliente Fictício",
+        "consentimento": false,
+        "finalidade": "suporte_contrato",
+        "modelo": "suporte"
+      },
+      "esperado": {
+        "ok": true,
+        "envelope_valido": true,
+        "baseLegal": "execucao_contrato",
+        "categoria": "transacional",
+        "origem": "connect",
+        "origemEvento": "connect"
+      }
+    }
+  ],
+  "casos_envelope_origem": [
+    {
+      "nome": "id_sem_prefixo_gestao_injeta_origem",
+      "envelope": {
+        "version": 1,
+        "id": "orc-aprovado-0001",
+        "type": "orcamento.aprovado",
+        "source": "gestao",
+        "workspaceId": "empresa_teste",
+        "data": {
+          "cliente": "Cliente Ficticio",
+          "orcamento": "ORC-FICT-001",
+          "valor": 8500,
+          "base_legal": "execucao_contrato",
+          "finalidade": "confirmacao_orcamento_aprovado",
+          "modelo": "orcamento_aprovado"
+        }
+      },
+      "esperado": {
+        "ok": true,
+        "origem_injetada": "gestao"
+      }
+    },
+    {
+      "nome": "id_com_prefixo_mas_origem_e_do_envelope",
+      "envelope": {
+        "version": 1,
+        "id": "gestao_orcamento_aprovado_9",
+        "type": "orcamento.aprovado",
+        "source": "gestao",
+        "workspaceId": "empresa_teste",
+        "data": {
+          "base_legal": "execucao_contrato",
+          "finalidade": "confirmacao_orcamento_aprovado",
+          "modelo": "orcamento_aprovado"
+        }
+      },
+      "esperado": {
+        "ok": true,
+        "origem_injetada": "gestao"
+      }
+    },
+    {
+      "nome": "origem_declarada_igual_preservada",
+      "envelope": {
+        "version": 1,
+        "id": "evt-2",
+        "type": "orcamento.aprovado",
+        "source": "gestao",
+        "workspaceId": "empresa_teste",
+        "data": {
+          "origem": "gestao",
+          "base_legal": "execucao_contrato",
+          "finalidade": "confirmacao_orcamento_aprovado",
+          "modelo": "orcamento_aprovado"
+        }
+      },
+      "esperado": {
+        "ok": true,
+        "origem_injetada": "gestao"
+      }
+    },
+    {
+      "nome": "origem_declarada_com_acento_normaliza",
+      "envelope": {
+        "version": 1,
+        "id": "evt-3",
+        "type": "orcamento.aprovado",
+        "source": "gestao",
+        "workspaceId": "empresa_teste",
+        "data": {
+          "origem": "Gestão",
+          "base_legal": "execucao_contrato",
+          "finalidade": "confirmacao_orcamento_aprovado",
+          "modelo": "orcamento_aprovado"
+        }
+      },
+      "esperado": {
+        "ok": true,
+        "origem_injetada": "gestao"
+      }
+    },
+    {
+      "nome": "origem_spoof_connect_em_envelope_gestao_rejeita",
+      "envelope": {
+        "version": 1,
+        "id": "evt-4",
+        "type": "orcamento.aprovado",
+        "source": "gestao",
+        "workspaceId": "empresa_teste",
+        "data": {
+          "origem": "connect",
+          "base_legal": "execucao_contrato",
+          "finalidade": "confirmacao_orcamento_aprovado",
+          "modelo": "orcamento_aprovado"
+        }
+      },
+      "esperado": {
+        "ok": false
+      }
+    },
+    {
+      "nome": "origem_livre_formulario_rejeita_usar_origem_consentimento",
+      "envelope": {
+        "version": 1,
+        "id": "evt-5",
+        "type": "contato.novo_lead",
+        "source": "connect",
+        "workspaceId": "empresa_teste",
+        "data": {
+          "origem": "formulario_site",
+          "consentimento": true
+        }
+      },
+      "esperado": {
+        "ok": false
+      }
+    },
+    {
+      "nome": "origem_consentimento_preservada_e_origem_injetada",
+      "envelope": {
+        "version": 1,
+        "id": "lead-0007",
+        "type": "contato.novo_lead",
+        "source": "connect",
+        "workspaceId": "empresa_teste",
+        "data": {
+          "origem_consentimento": "formulario_site",
+          "consentimento": true
+        }
+      },
+      "esperado": {
+        "ok": true,
+        "origem_injetada": "connect",
+        "origem_consentimento": "formulario_site"
+      }
+    },
+    {
+      "nome": "source_divergente_no_data_rejeita",
+      "envelope": {
+        "version": 1,
+        "id": "evt-8",
+        "type": "orcamento.aprovado",
+        "source": "gestao",
+        "workspaceId": "empresa_teste",
+        "data": {
+          "source": "connect",
+          "base_legal": "execucao_contrato",
+          "finalidade": "confirmacao_orcamento_aprovado",
+          "modelo": "orcamento_aprovado"
+        }
+      },
+      "esperado": {
+        "ok": false
+      }
+    },
+    {
+      "nome": "descadastrado_com_id_sem_prefixo_bloqueia_e_origem_injetada",
+      "envelope": {
+        "version": 1,
+        "id": "orc-0009",
+        "type": "orcamento.aprovado",
+        "source": "gestao",
+        "workspaceId": "empresa_teste",
+        "data": {
+          "descadastrado": true,
+          "base_legal": "execucao_contrato",
+          "finalidade": "confirmacao_orcamento_aprovado",
+          "modelo": "orcamento_aprovado"
+        }
+      },
+      "esperado": {
+        "ok": true,
+        "origem_injetada": "gestao",
+        "descadastrado": true,
+        "bloqueia_comunicacao": true
+      }
+    }
+  ]
+}

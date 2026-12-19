@@ -33,10 +33,8 @@ import {
   type BridgeSystem,
 } from '../features/bridge/bridgeModel.ts'
 import {
-  claimBridge,
   fetchBridgeHealth,
   fetchRemoteBridgeData,
-  generateBridgeKey,
   loadBridgeBackendSettings,
   purgeRemoteTestData,
   retryRemoteOutbox,
@@ -233,7 +231,7 @@ export function BridgePanel(props: {
         <ul className="bridge-status-list">
           <li><span className="badge badge-paused">Gestão: {CONNECTION_STATUS_LABELS[deriveConnectionHealth(config, 'gestao', health.gestao).status]}</span> Falta API/webhook de eventos em dev, MOVA ID e permissões.</li>
           <li><span className="badge badge-paused">Connect: {CONNECTION_STATUS_LABELS[deriveConnectionHealth(config, 'connect', health.connect).status]}</span> Falta validar envio/automação, API, consentimento e descadastramento (LGPD).</li>
-          <li><span className="badge badge-active">Flow: backend no ar</span> Webhook, idempotência, assinatura HMAC, fila com retry e histórico no servidor. Ative abaixo com a sua chave.</li>
+          <li><span className="badge badge-active">Flow: backend no ar</span> Webhook, idempotência, assinatura HMAC, fila com retry e histórico no servidor. Entre com a sessão da empresa para administrar.</li>
         </ul>
       </section>
 
@@ -570,7 +568,6 @@ function RemoteBridgeSection(props: {
   onNotice: (notice: string) => void
 }) {
   const [settings, setSettings] = useState<BridgeBackendSettings>(() => loadBridgeBackendSettings())
-  const [keyInput, setKeyInput] = useState('')
   const [health, setHealth] = useState<BridgeHealth | null>(null)
   const [events, setEvents] = useState<RemoteBridgeEvent[]>([])
   const [outbox, setOutbox] = useState<RemoteOutboxAction[]>([])
@@ -580,14 +577,14 @@ function RemoteBridgeSection(props: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const connected = Boolean(settings.key)
+  const connected = Boolean(health?.authenticated)
 
   async function refresh(nextSettings = settings) {
     setBusy(true); setError(null)
     try {
       const h = await fetchBridgeHealth(nextSettings)
       setHealth(h)
-      if (nextSettings.key) {
+      if (h.authenticated) {
         const data = await fetchRemoteBridgeData(nextSettings)
         setEvents(data.events); setOutbox(data.outbox); setRemoteConfig(data.config)
         setDestinationUrls(Object.fromEntries(Object.entries(data.config).map(([k, v]) => [k, v.destinationUrl])))
@@ -603,27 +600,6 @@ function RemoteBridgeSection(props: {
     setSettings(next); saveBridgeBackendSettings(next)
   }
 
-  async function activate() {
-    const key = generateBridgeKey()
-    setBusy(true); setError(null)
-    try {
-      await claimBridge(settings, key)
-      const next = { ...settings, key }
-      persist(next)
-      props.onNotice('Ponte ativada: chave criada e guardada só neste navegador. Guarde uma cópia segura dela.')
-      await refresh(next)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Não consegui ativar a ponte.')
-    } finally { setBusy(false) }
-  }
-
-  async function useExistingKey() {
-    if (!keyInput.trim()) return
-    const next = { ...settings, key: keyInput.trim() }
-    persist(next); setKeyInput('')
-    await refresh(next)
-  }
-
   async function sendTest(source: 'gestao' | 'connect') {
     setBusy(true); setError(null)
     try {
@@ -632,7 +608,7 @@ function RemoteBridgeSection(props: {
             { cliente: 'Cliente Teste', orcamento: 'ORC-TESTE', valor: 100, consentimento: true, test: true },
             { workspaceId: props.workspaceId || 'empresa_teste', simulated: true })
         : makeBridgeEnvelope('contato.novo_lead',
-            { nome: 'Lead Teste', origem: 'teste', interesse: 'orcamento', consentimento: true, test: true },
+            { nome: 'Lead Teste', origem_consentimento: 'teste', interesse: 'orcamento', consentimento: true, test: true },
             { workspaceId: props.workspaceId || 'empresa_teste', simulated: true })
       const result = await sendRemoteTestEvent(settings, source, envelope)
       props.onNotice(result.message)
@@ -674,7 +650,7 @@ function RemoteBridgeSection(props: {
         gerada é entregue em <code>{'{destino}'}/bridge/actions</code> quando a URL do destino está
         configurada. Sem destino, ela fica <strong>aguardando destino</strong> — nada é fingido como enviado.
       </p>
-      {health && (
+      {health?.counters && health.destinationsConfigured && (
         <p className="muted">
           Saúde real: {health.counters.events} evento(s) no servidor · {health.counters.outbox} ação(ões)
           na caixa de saída · {health.counters.waitingDestination} aguardando destino ·{' '}
@@ -687,9 +663,9 @@ function RemoteBridgeSection(props: {
       {!connected ? (
         <div>
           <p className="muted">
-            {health && !health.claimed
-              ? 'A ponte ainda não foi ativada. Ative uma vez: a chave de acesso é criada aqui e fica guardada só neste navegador.'
-              : 'A ponte já foi ativada. Cole a chave de acesso guardada para ver eventos e caixa de saída reais.'}
+            A administração da Ponte usa a sessão da empresa ativa. Nenhuma chave administrativa
+            fica guardada neste navegador; se a sessão do servidor ainda não estiver ligada,
+            os dados reais ficam ocultos.
           </p>
           <div className="form-grid">
             <div className="field">
@@ -697,21 +673,8 @@ function RemoteBridgeSection(props: {
               <input id="ponte-backend-url" inputMode="url" value={settings.url}
                 onChange={(e) => persist({ ...settings, url: e.target.value })} />
             </div>
-            <div className="field">
-              <label htmlFor="ponte-chave">Chave de acesso (se já tiver)</label>
-              <input id="ponte-chave" type="password" autoComplete="off" value={keyInput}
-                onChange={(e) => setKeyInput(e.target.value)} placeholder="Cole a chave guardada" />
-            </div>
           </div>
           <div className="actions wrap">
-            {health && !health.claimed && (
-              <button type="button" className="btn btn-dark" disabled={busy} onClick={() => void activate()}>
-                Ativar a ponte neste navegador
-              </button>
-            )}
-            <button type="button" className="btn" disabled={busy || !keyInput.trim()} onClick={() => void useExistingKey()}>
-              Usar chave guardada
-            </button>
             <button type="button" className="btn" disabled={busy} onClick={() => void refresh()}>
               Verificar saúde
             </button>
@@ -746,10 +709,6 @@ function RemoteBridgeSection(props: {
                 await refresh()
               }}>
               Limpar dados de teste
-            </button>
-            <button type="button" className="btn btn-danger" disabled={busy}
-              onClick={() => { persist({ ...settings, key: '' }); setEvents([]); setOutbox([]) }}>
-              Esquecer chave neste navegador
             </button>
           </div>
 

@@ -1,13 +1,11 @@
 // Cliente do backend real da Ponte MOVA (Cloudflare Worker + D1).
-// A chave de acesso fica só no navegador do dono (localStorage), nunca no repo.
+// Administração usa sessão HttpOnly da empresa (credentials: include).
+// Nenhuma chave administrativa é guardada no navegador.
 
 export const DEFAULT_BRIDGE_BACKEND_URL = 'https://mova-flow-bridge.jotav031501.workers.dev'
 const STORAGE_KEY = 'mova-flow:v1:bridge-backend'
 
-export interface BridgeBackendSettings {
-  url: string
-  key: string
-}
+export interface BridgeBackendSettings { url: string }
 
 export interface BridgeHealth {
   ok: boolean
@@ -15,8 +13,12 @@ export interface BridgeHealth {
   version: string
   status: string
   claimed: boolean
-  destinationsConfigured: Record<string, boolean>
-  counters: {
+  authenticated?: boolean
+  workspaceId?: string
+  role?: string
+  destinationsConfigured?: Record<string, boolean>
+  devDestinationsConfigured?: Record<string, boolean>
+  counters?: {
     events: number
     testEvents: number
     rules: number
@@ -75,38 +77,24 @@ export function loadBridgeBackendSettings(): BridgeBackendSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<BridgeBackendSettings>
-      return {
-        url: typeof parsed.url === 'string' && parsed.url ? parsed.url : DEFAULT_BRIDGE_BACKEND_URL,
-        key: typeof parsed.key === 'string' ? parsed.key : '',
-      }
+      const parsed = JSON.parse(raw) as { url?: unknown; key?: unknown }
+      const settings = { url: typeof parsed.url === 'string' && parsed.url ? parsed.url : DEFAULT_BRIDGE_BACKEND_URL }
+      if ('key' in parsed) localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)) // apaga chave legada
+      return settings
     }
   } catch { /* segue com padrão */ }
-  return { url: DEFAULT_BRIDGE_BACKEND_URL, key: '' }
+  return { url: DEFAULT_BRIDGE_BACKEND_URL }
 }
 
 export function saveBridgeBackendSettings(settings: BridgeBackendSettings): void {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)) } catch { /* memória */ }
-}
-
-async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
-}
-
-export function generateBridgeKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32))
-  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ url: settings.url })) } catch { /* memória */ }
 }
 
 async function request<T>(settings: BridgeBackendSettings, path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${settings.url.replace(/\/$/, '')}${path}`, {
     ...init,
-    headers: {
-      'content-type': 'application/json',
-      ...(settings.key ? { authorization: `Bearer ${settings.key}` } : {}),
-      ...(init.headers || {}),
-    },
+    credentials: 'include',
+    headers: { 'content-type': 'application/json', ...(init.headers || {}) },
   })
   const body = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string } & T
   if (!response.ok || body.ok === false) {
@@ -117,13 +105,6 @@ async function request<T>(settings: BridgeBackendSettings, path: string, init: R
 
 export async function fetchBridgeHealth(settings: BridgeBackendSettings): Promise<BridgeHealth> {
   return request<BridgeHealth>(settings, '/health')
-}
-
-export async function claimBridge(settings: BridgeBackendSettings, key: string): Promise<void> {
-  await request(settings, '/setup/claim', {
-    method: 'POST',
-    body: JSON.stringify({ keyHash: await sha256Hex(key) }),
-  })
 }
 
 export async function fetchRemoteBridgeData(settings: BridgeBackendSettings): Promise<{

@@ -16,12 +16,14 @@ import {
   type TypographyPresetId,
 } from '../features/photoEditor/studioModel.ts'
 import { drawStudio, layerAtPoint } from '../features/photoEditor/studioRender.ts'
+import { generateCaption, planCarousel, type CaptionStyle } from '../features/flowImprovements/improvements.ts'
 
-type Tool = 'foto' | 'ajustes' | 'filtros' | 'texto' | 'camadas' | 'modelos' | 'exportar'
+type Tool = 'foto' | 'ajustes' | 'filtros' | 'texto' | 'camadas' | 'modelos' | 'carrossel' | 'legenda' | 'antesdepois' | 'exportar'
 const TOOLS: { id: Tool; label: string }[] = [
   { id: 'foto', label: 'Foto' }, { id: 'ajustes', label: 'Ajustes' }, { id: 'filtros', label: 'Filtros' },
   { id: 'texto', label: 'Texto' }, { id: 'camadas', label: 'Camadas' }, { id: 'modelos', label: 'Modelos' },
-  { id: 'exportar', label: 'Exportar' },
+  { id: 'carrossel', label: 'Carrossel' }, { id: 'legenda', label: 'Legenda' },
+  { id: 'antesdepois', label: 'Antes/depois' }, { id: 'exportar', label: 'Exportar' },
 ]
 const SAVE_KEY = 'mova-flow-photo-studio-dev-v1'
 const ICONS = ['★', '●', '◆', '♥', '✓', '⌂', '☎', '✉']
@@ -61,6 +63,13 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
   const [logo, setLogo] = useState<HTMLImageElement | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [compare, setCompare] = useState<number | null>(null)
+  const carouselRef = useRef<HTMLInputElement>(null)
+  const [carousel, setCarousel] = useState<{ name: string; image: HTMLImageElement; url: string }[]>([])
+  const [captionStyle, setCaptionStyle] = useState<CaptionStyle>('direta')
+  const [captionAmbiente, setCaptionAmbiente] = useState('')
+  const [captionCidade, setCaptionCidade] = useState('Aracaju/SE')
+  const [captionDetalhe, setCaptionDetalhe] = useState('')
+  const [captionText, setCaptionText] = useState('')
   const selected = useMemo(() => project.layers.find((l) => l.id === project.selectedId) ?? null, [project])
 
   useEffect(() => { loadImage(MOVESCOLAR_LOGO_DATA_URL).then(setLogo).catch(() => undefined) }, [])
@@ -202,6 +211,56 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
       const f = STUDIO_FORMATS[project.format]
       setNotice(`${project.exportType.toUpperCase()} pronto em ${f.width} × ${f.height}. Nada foi publicado.`)
     }, type, project.exportQuality / 100)
+  }
+
+  async function chooseCarousel(files: FileList | null) {
+    if (!files?.length) return
+    const picked = [...files].filter((f) => f.type.startsWith('image/')).slice(0, 10)
+    const loaded: { name: string; image: HTMLImageElement; url: string }[] = []
+    for (const file of picked) {
+      const url = URL.createObjectURL(file)
+      try { loaded.push({ name: file.name, image: await loadImage(url), url }) } catch { URL.revokeObjectURL(url) }
+    }
+    setCarousel(loaded)
+    setNotice(loaded.length ? `${loaded.length} foto(s) no carrossel. Mesmo modelo, 1080 × 1350 cada uma.`
+      : 'Nenhuma foto válida foi escolhida.')
+  }
+  async function downloadCarousel() {
+    if (!carousel.length) { setNotice('Escolha as fotos do carrossel primeiro.'); carouselRef.current?.click(); return }
+    await Promise.all([300, 400, 500].map((w) => document.fonts.load(`${w} 28px Montserrat`))).catch(() => undefined)
+    const slides = planCarousel(carousel.length)
+    for (const [i, item] of carousel.entries()) {
+      const canvas = document.createElement('canvas')
+      drawStudio(canvas, { ...project, format: 'vertical' }, { main: item.image, second: null }, logo)
+      await new Promise<void>((resolve) => canvas.toBlob((blob) => {
+        if (blob) {
+          const url = URL.createObjectURL(blob); const link = document.createElement('a')
+          link.href = url; link.download = slides[i].fileName; document.body.appendChild(link); link.click(); link.remove()
+          window.setTimeout(() => URL.revokeObjectURL(url), 4000)
+        }
+        resolve()
+      }, 'image/png'))
+      await new Promise((r) => window.setTimeout(r, 350))
+    }
+    setNotice(`Carrossel pronto: ${carousel.length} imagem(ns) 1080 × 1350 numeradas. Nada foi publicado.`)
+  }
+  function makeCaption() {
+    const title = project.layers.find((l) => l.id === 'titulo')?.text ?? ''
+    const text = generateCaption({ ambiente: captionAmbiente || title, cidade: captionCidade, detalhe: captionDetalhe }, captionStyle)
+    setCaptionText(text); setNotice('Legenda pronta. Confira, ajuste se quiser e toque em Copiar legenda.')
+  }
+  async function copyCaption() {
+    const text = captionText || generateCaption({ ambiente: captionAmbiente, cidade: captionCidade, detalhe: captionDetalhe }, captionStyle)
+    setCaptionText(text)
+    try { await navigator.clipboard.writeText(text); setNotice('Legenda copiada. É só colar no Instagram.') }
+    catch { setNotice('Não consegui copiar sozinho: selecione o texto da legenda e copie manualmente.') }
+  }
+  function startBeforeAfter() {
+    let next = projectFromTemplate('antes-depois')
+    next.adjustments = project.adjustments; next.filter = project.filter; next.filterIntensity = project.filterIntensity
+    if (project.typographyPreset) next = applyTypographyPreset(next, project.typographyPreset)
+    next.format = 'vertical'; commit(next)
+    setNotice('Modelo antes/depois aplicado em 1080 × 1350. Escolha a foto do antes e a do depois.')
   }
 
   const slider = (label: string, value: number, min: number, max: number, step: number,
@@ -418,6 +477,56 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
                 <strong>{template.name}</strong><span>{template.detail} · {STUDIO_FORMATS[template.format].width} × {STUDIO_FORMATS[template.format].height}</span>
               </button>)}</div>
             <p className="hint">Trocar de modelo mantém foto e ajustes. Textos, cores e posições voltam ao desenho do modelo e seguem editáveis.</p>
+          </div>}
+
+          {tool === 'carrossel' && <div className="studio-pane"><h2>Carrossel do Instagram</h2>
+            <p className="hint">Escolha várias fotos de uma vez. Todas saem no mesmo modelo atual, em 1080 × 1350, numeradas na ordem.</p>
+            <input ref={carouselRef} className="photo-editor-file" type="file" accept="image/*" multiple
+              aria-label="Escolher fotos do carrossel" onChange={(e) => { void chooseCarousel(e.target.files); e.target.value = '' }} />
+            <div className="actions wrap">
+              <button type="button" className="btn btn-dark" onClick={() => carouselRef.current?.click()}>Escolher fotos (até 10)</button>
+              <button type="button" className="btn" disabled={!carousel.length} onClick={() => void downloadCarousel()}>
+                Baixar carrossel ({carousel.length})</button>
+            </div>
+            {carousel.length > 0 && <ol className="studio-layers">{carousel.map((item, i) =>
+              <li key={item.url}><span className="studio-layer-name">{i + 1}/{carousel.length} · {item.name}
+                <span>1080 × 1350 · mesmo modelo</span></span></li>)}</ol>}
+            <p className="hint">Dica: ajuste modelo, título e preset antes de baixar. A ordem é a ordem escolhida.</p>
+          </div>}
+
+          {tool === 'legenda' && <div className="studio-pane"><h2>Legenda pronta do post</h2>
+            <div className="field"><label htmlFor="legenda-ambiente">Ambiente</label>
+              <input id="legenda-ambiente" value={captionAmbiente} placeholder="Ex.: Cozinha planejada"
+                onChange={(e) => setCaptionAmbiente(e.target.value)} /></div>
+            <div className="field"><label htmlFor="legenda-cidade">Cidade</label>
+              <input id="legenda-cidade" value={captionCidade} onChange={(e) => setCaptionCidade(e.target.value)} /></div>
+            <div className="field"><label htmlFor="legenda-detalhe">Detalhe (opcional)</label>
+              <input id="legenda-detalhe" value={captionDetalhe} placeholder="Ex.: Bancada clara e gavetões verdes"
+                onChange={(e) => setCaptionDetalhe(e.target.value)} /></div>
+            <div className="field"><label htmlFor="legenda-estilo">Estilo</label>
+              <select id="legenda-estilo" value={captionStyle} onChange={(e) => setCaptionStyle(e.target.value as CaptionStyle)}>
+                <option value="direta">Direta</option><option value="emocional">Emocional</option><option value="venda">Venda</option>
+              </select></div>
+            <div className="actions wrap">
+              <button type="button" className="btn btn-dark" onClick={makeCaption}>Gerar legenda</button>
+              <button type="button" className="btn" onClick={() => void copyCaption()}>Copiar legenda</button>
+            </div>
+            <div className="field"><label htmlFor="legenda-texto">Texto do post (editável)</label>
+              <textarea id="legenda-texto" rows={8} value={captionText}
+                placeholder="Toque em Gerar legenda e o texto aparece aqui."
+                onChange={(e) => setCaptionText(e.target.value)} /></div>
+          </div>}
+
+          {tool === 'antesdepois' && <div className="studio-pane"><h2>Antes e depois</h2>
+            <p className="hint">Duas fotos lado a lado com os rótulos ANTES e DEPOIS, em 1080 × 1350.</p>
+            <div className="actions wrap">
+              <button type="button" className="btn btn-dark" onClick={startBeforeAfter}>Aplicar modelo antes/depois</button>
+              <button type="button" className="btn" onClick={() => openPhoto('main')}>Foto do antes</button>
+              <button type="button" className="btn" onClick={() => openPhoto('second')}>Foto do depois</button>
+            </div>
+            <p className="hint">{photos.main ? 'Antes: foto colocada.' : 'Antes: falta a foto.'}{' '}
+              {photos.second ? 'Depois: foto colocada.' : 'Depois: falta a foto.'}</p>
+            <button type="button" className="btn" onClick={() => setTool('exportar')}>Ir para exportar</button>
           </div>}
 
           {tool === 'exportar' && <div className="studio-pane"><h2>Exportar</h2>
