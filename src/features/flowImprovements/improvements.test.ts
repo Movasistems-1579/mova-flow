@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   AUTOMATIONS, BEFORE_AFTER, CAROUSEL_FORMAT, automationStorageKey, defaultAutomationState,
-  generateCaption, parseAutomationState, planCarousel, simulateAutomation,
+  generateCaption, MOVESCOLAR_WHATSAPP, parseAutomationState, planCarousel, simulateAutomation,
 } from './improvements.ts'
 
 describe('carrossel 1080x1350', () => {
@@ -20,6 +20,9 @@ describe('legenda pronta', () => {
     expect(text).toContain('Cozinha planejada entregue em Aracaju/SE')
     expect(text).toContain('WhatsApp')
     expect(text).toContain('#MoveisSobMedida')
+  })
+  it('traz o WhatsApp quando informado', () => {
+    expect(generateCaption({ whatsapp: MOVESCOLAR_WHATSAPP })).toContain('(79) 99924-9034')
   })
   it('estilos mudam o texto', () => {
     expect(generateCaption({}, 'emocional')).not.toEqual(generateCaption({}, 'venda'))

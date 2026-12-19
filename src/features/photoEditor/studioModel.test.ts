@@ -39,6 +39,9 @@ describe('MOVA Flow Photo Studio', () => {
     expect(STUDIO_TEMPLATES).toHaveLength(10)
     const beforeAfter = projectFromTemplate('antes-depois')
     expect(beforeAfter.layers.filter((l) => l.kind === 'photo')).toHaveLength(2)
+    const marcas = beforeAfter.layers.filter((l) => l.id.startsWith('marca-') && l.kind === 'logo')
+    expect(marcas).toHaveLength(2)
+    expect(marcas.every((l) => l.kind === 'logo' && l.rotation === 0 && l.opacity < 1)).toBe(true)
     expect(projectFromTemplate('portfolio').layers.some((l) => l.kind === 'logo')).toBe(true)
   })
   it('tipografia segue a proporção estreita do criado-mudo em todos os modelos', () => {

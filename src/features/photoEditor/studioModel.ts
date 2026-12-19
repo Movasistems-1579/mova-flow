@@ -199,6 +199,9 @@ export const STUDIO_TEMPLATES: StudioTemplate[] = [
     build: () => [...baseLayers().filter((l) => l.kind !== 'photo'),
       photoLayer('foto-antes', 'main', 0.037, 0.17, 0.455, 0.62),
       photoLayer('foto-depois', 'second', 0.508, 0.17, 0.455, 0.62),
+      // marca d'água discreta (logo oficial, sem girar) no canto de cada foto
+      { ...logoLayer(0.41, 0.72, 0.05), id: 'marca-antes', name: "Marca d'água antes", opacity: 0.5 },
+      { ...logoLayer(0.88, 0.72, 0.05), id: 'marca-depois', name: "Marca d'água depois", opacity: 0.5 },
       textLayer('rotulo-antes', 'Rótulo antes', 'ANTES', 0.06, 0.8, 18, 500, '#242424', 0, 0.4, 0.88),
       textLayer('rotulo-depois', 'Rótulo depois', 'DEPOIS', 0.53, 0.8, 18, 500, '#f26a1b', 0, 0.4, 0.88)] },
   { id: 'projetos', name: 'Apresentação de projetos', detail: 'Projeto com título e cidade.', format: 'vertical', background: '#ffffff', accent: '#242424',

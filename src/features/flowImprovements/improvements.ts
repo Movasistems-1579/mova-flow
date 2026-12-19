@@ -14,6 +14,7 @@ export function planCarousel(count: number, baseName = 'movescolar-carrossel'): 
 }
 
 export type CaptionStyle = 'direta' | 'emocional' | 'venda'
+export const MOVESCOLAR_WHATSAPP = '(79) 99924-9034'
 export interface CaptionInput {
   empresa?: string; ambiente?: string; cidade?: string; whatsapp?: string; detalhe?: string
 }
@@ -24,7 +25,7 @@ export function generateCaption(input: CaptionInput, style: CaptionStyle = 'dire
   const cidade = clean(input.cidade) || 'Aracaju/SE'
   const detalhe = clean(input.detalhe)
   const zap = clean(input.whatsapp)
-  const tags = ['#MoveisSobMedida', '#MoveisPlanejados', `#${empresa.replace(/[^A-Za-zÀ-ÿ0-9]/g, '')}`, '#Aracaju']
+  const tags = ['#MoveisSobMedida', '#MoveisPlanejados', '#Marcenaria', '#ProjetoSobMedida', `#${empresa.replace(/[^A-Za-zÀ-ÿ0-9]/g, '')}`, '#Aracaju']
   const cta = zap ? `Peça seu orçamento pelo WhatsApp: ${zap}` : 'Peça seu orçamento pelo WhatsApp no link da bio.'
   const lines: Record<CaptionStyle, string[]> = {
     direta: [`${ambiente} entregue em ${cidade}.`, detalhe, 'Projeto sob medida, do desenho à montagem.', cta],

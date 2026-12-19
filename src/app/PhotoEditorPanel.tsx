@@ -16,7 +16,7 @@ import {
   type TypographyPresetId,
 } from '../features/photoEditor/studioModel.ts'
 import { drawStudio, layerAtPoint } from '../features/photoEditor/studioRender.ts'
-import { generateCaption, planCarousel, type CaptionStyle } from '../features/flowImprovements/improvements.ts'
+import { generateCaption, MOVESCOLAR_WHATSAPP, planCarousel, type CaptionStyle } from '../features/flowImprovements/improvements.ts'
 
 type Tool = 'foto' | 'ajustes' | 'filtros' | 'texto' | 'camadas' | 'modelos' | 'carrossel' | 'legenda' | 'antesdepois' | 'exportar'
 const TOOLS: { id: Tool; label: string }[] = [
@@ -246,7 +246,7 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
   }
   function makeCaption() {
     const title = project.layers.find((l) => l.id === 'titulo')?.text ?? ''
-    const text = generateCaption({ ambiente: captionAmbiente || title, cidade: captionCidade, detalhe: captionDetalhe }, captionStyle)
+    const text = generateCaption({ ambiente: captionAmbiente || title, cidade: captionCidade, detalhe: captionDetalhe, whatsapp: MOVESCOLAR_WHATSAPP }, captionStyle)
     setCaptionText(text); setNotice('Legenda pronta. Confira, ajuste se quiser e toque em Copiar legenda.')
   }
   async function copyCaption() {
