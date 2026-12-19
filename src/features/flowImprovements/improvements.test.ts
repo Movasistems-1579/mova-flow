@@ -59,3 +59,14 @@ describe('antes e depois', () => {
     expect(BEFORE_AFTER.format).toEqual({ width: 1080, height: 1350 })
   })
 })
+
+describe('vídeo curto (Reels)', () => {
+  it('troca de foto com mistura e termina na logo', async () => {
+    const { reelFrameAt, reelDuration } = await import('./reel.ts')
+    expect(reelDuration(4)).toBe(12)
+    expect(reelFrameAt(0, 4)).toMatchObject({ index: 0, next: null, endCard: false })
+    expect(reelFrameAt(2.25, 4)).toMatchObject({ index: 0, next: 1 })
+    expect(reelFrameAt(2.6, 4)).toMatchObject({ index: 1 })
+    expect(reelFrameAt(10.5, 4).endCard).toBe(true)
+  })
+})

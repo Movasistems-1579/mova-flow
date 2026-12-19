@@ -16,13 +16,14 @@ import {
   type TypographyPresetId,
 } from '../features/photoEditor/studioModel.ts'
 import { drawStudio, layerAtPoint } from '../features/photoEditor/studioRender.ts'
+import { renderReel, reelDuration } from '../features/flowImprovements/reel.ts'
 import { generateCaption, MOVESCOLAR_WHATSAPP, planCarousel, type CaptionStyle } from '../features/flowImprovements/improvements.ts'
 
-type Tool = 'foto' | 'ajustes' | 'filtros' | 'texto' | 'camadas' | 'modelos' | 'carrossel' | 'legenda' | 'antesdepois' | 'exportar'
+type Tool = 'foto' | 'ajustes' | 'filtros' | 'texto' | 'camadas' | 'modelos' | 'carrossel' | 'video' | 'legenda' | 'antesdepois' | 'exportar'
 const TOOLS: { id: Tool; label: string }[] = [
   { id: 'foto', label: 'Foto' }, { id: 'ajustes', label: 'Ajustes' }, { id: 'filtros', label: 'Filtros' },
   { id: 'texto', label: 'Texto' }, { id: 'camadas', label: 'Camadas' }, { id: 'modelos', label: 'Modelos' },
-  { id: 'carrossel', label: 'Carrossel' }, { id: 'legenda', label: 'Legenda' },
+  { id: 'carrossel', label: 'Carrossel' }, { id: 'video', label: 'Vídeo' }, { id: 'legenda', label: 'Legenda' },
   { id: 'antesdepois', label: 'Antes/depois' }, { id: 'exportar', label: 'Exportar' },
 ]
 const SAVE_KEY = 'mova-flow-photo-studio-dev-v1'
@@ -224,6 +225,25 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
     setCarousel(loaded)
     setNotice(loaded.length ? `${loaded.length} foto(s) no carrossel. Mesmo modelo, 1080 × 1350 cada uma.`
       : 'Nenhuma foto válida foi escolhida.')
+  }
+  const [reel, setReel] = useState<{ busy: boolean; progress: number; url: string | null; ext: string }>({ busy: false, progress: 0, url: null, ext: 'mp4' })
+  async function makeReel() {
+    if (carousel.length < 2) { setNotice('Para o vídeo, escolha de 2 a 5 fotos na aba Carrossel.'); setTool('carrossel'); return }
+    setReel((r) => ({ ...r, busy: true, progress: 0, url: null }))
+    try {
+      await Promise.all([300, 400, 500].map((w) => document.fonts.load(`${w} 28px Montserrat`))).catch(() => undefined)
+      const slides = carousel.slice(0, 5).map((item) => {
+        const canvas = document.createElement('canvas')
+        drawStudio(canvas, { ...project, format: 'vertical' }, { main: item.image, second: null }, logo)
+        return canvas
+      })
+      const { blob, ext } = await renderReel(slides, logo, (progress) => setReel((r) => ({ ...r, progress })))
+      setReel({ busy: false, progress: 1, url: URL.createObjectURL(blob), ext })
+      setNotice('Vídeo pronto. Toque em Baixar vídeo. Nada foi publicado.')
+    } catch (e) {
+      setReel((r) => ({ ...r, busy: false }))
+      setNotice(e instanceof Error ? e.message : 'Não consegui gerar o vídeo.')
+    }
   }
   async function downloadCarousel() {
     if (!carousel.length) { setNotice('Escolha as fotos do carrossel primeiro.'); carouselRef.current?.click(); return }
@@ -492,6 +512,17 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
               <li key={item.url}><span className="studio-layer-name">{i + 1}/{carousel.length} · {item.name}
                 <span>1080 × 1350 · mesmo modelo</span></span></li>)}</ol>}
             <p className="hint">Dica: ajuste modelo, título e preset antes de baixar. A ordem é a ordem escolhida.</p>
+          </div>}
+
+          {tool === 'video' && <div className="studio-pane"><h2>Vídeo curto (Reels)</h2>
+            <p className="hint">Usa as fotos do Carrossel (de 2 a 5), no modelo atual, com transição suave e a logo MOVESCOLAR no final. Dura {Math.round(reelDuration(Math.min(5, Math.max(2, carousel.length))))} segundos e é gravado aqui no aparelho. Mantenha esta tela aberta até terminar.</p>
+            <p className="hint">{carousel.length ? `${Math.min(5, carousel.length)} foto(s) escolhida(s).` : 'Nenhuma foto escolhida ainda.'}</p>
+            <div className="actions wrap">
+              <button type="button" className="btn btn-dark" disabled={reel.busy} onClick={() => void makeReel()}>
+                {reel.busy ? `Gravando… ${Math.round(reel.progress * 100)}%` : 'Gerar vídeo'}</button>
+              {reel.url && <a className="btn" href={reel.url} download={`movescolar-reel.${reel.ext}`}>Baixar vídeo</a>}
+            </div>
+            {reel.url && <video src={reel.url} controls playsInline muted style={{ width: '100%', maxWidth: 320, borderRadius: 12 }} />}
           </div>}
 
           {tool === 'legenda' && <div className="studio-pane"><h2>Legenda pronta do post</h2>

@@ -394,6 +394,9 @@ function Models(props: { onOpenEditor: (format: 'vertical' | 'square', template?
     { format: 'vertical' as const, template: 'promocoes', name: 'Promoções', size: '1080 × 1350', detail: 'Chamada forte com selo e texto editáveis.' },
     { format: 'vertical' as const, template: 'depoimentos', name: 'Depoimentos de clientes', size: '1080 × 1350', detail: 'Foto do projeto com fala do cliente.' },
     { format: 'vertical' as const, template: 'stories', name: 'Stories', size: '1080 × 1920', detail: 'Tela cheia para Stories, editável no Photo Studio.' },
+    { format: 'vertical' as const, template: 'natal', name: 'Natal', size: '1080 × 1350', detail: 'Boas festas da equipe, com a logo MOVESCOLAR.' },
+    { format: 'vertical' as const, template: 'black-friday', name: 'Black Friday', size: '1080 × 1350', detail: 'Oferta forte em fundo escuro.' },
+    { format: 'vertical' as const, template: 'dia-das-maes', name: 'Dia das Mães', size: '1080 × 1350', detail: 'Homenagem com tom suave.' },
     { format: 'square' as const, template: 'produtos', name: 'Divulgação de produtos', size: '1080 × 1080', detail: 'Produto ou detalhe em destaque.' },
   ]
   return (<>

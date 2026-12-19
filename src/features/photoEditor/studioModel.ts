@@ -191,6 +191,11 @@ function setText(layers: StudioLayer[], id: string, text: string, color?: string
   if (layer) { layer.text = text; if (color) layer.color = color }
   return layers
 }
+function occasion(layers: StudioLayer[], title: string, subtitle: string, titleColor: string, accent: string) {
+  setText(layers, 'titulo', title, titleColor); setText(layers, 'subtitulo', subtitle, accent)
+  const bar = layers.find((x) => x.id === 'barra-titulo'); if (bar) bar.color = accent
+  return layers
+}
 export const STUDIO_TEMPLATES: StudioTemplate[] = [
   { id: 'portfolio', name: 'Portfólio de móveis planejados', detail: 'Layout MOVESCOLAR principal.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b', build: () => baseLayers() },
   { id: 'ambientes', name: 'Divulgação de ambientes', detail: 'Foto grande com chamada do ambiente.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b',
@@ -216,6 +221,13 @@ export const STUDIO_TEMPLATES: StudioTemplate[] = [
   { id: 'depoimentos', name: 'Depoimentos de clientes', detail: 'Foto menor e fala do cliente.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b',
     build: variant((l) => [...setText(l, 'titulo', '“FICOU EXATAMENTE COMO SONHAMOS.”'),
       textLayer('cliente', 'Nome do cliente', 'CLIENTE MOVESCOLAR', 0.085, 0.885, 14, 300, '#7a766e', 0, 0.84, 0.88)]) },
+  // modelos por ocasião: mesma estrutura MOVESCOLAR e logo oficial, só texto e cores mudam
+  { id: 'natal', name: 'Natal', detail: 'Boas festas da equipe MOVESCOLAR.', format: 'vertical', background: '#f4f1ea', accent: '#b3261e',
+    build: variant((l) => occasion(l, 'FELIZ NATAL', 'BOAS FESTAS DA EQUIPE MOVESCOLAR', '#1f5d3a', '#b3261e')) },
+  { id: 'black-friday', name: 'Black Friday', detail: 'Oferta forte em fundo escuro.', format: 'vertical', background: '#242424', accent: '#f26a1b',
+    build: variant((l) => occasion(setText(l, 'marca', 'MOVESCOLAR', '#ffffff'), 'BLACK FRIDAY', 'CONDIÇÕES ESPECIAIS · CHAME NO WHATSAPP', '#ffffff', '#f26a1b')) },
+  { id: 'dia-das-maes', name: 'Dia das Mães', detail: 'Homenagem com tom suave.', format: 'vertical', background: '#f6ebe7', accent: '#c45c71',
+    build: variant((l) => occasion(l, 'FELIZ DIA DAS MÃES', 'UM LAR PLANEJADO COM CARINHO', '#8a3a4c', '#c45c71')) },
   { id: 'institucional', name: 'Apresentação institucional', detail: 'Marca e posicionamento.', format: 'landscape', background: '#f4f1ea', accent: '#f26a1b',
     build: variant((l) => setText(l, 'titulo', 'MÓVEIS SOB MEDIDA EM ARACAJU')) },
   { id: 'instagram', name: 'Publicações para Instagram', detail: 'Feed vertical pronto.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b',
