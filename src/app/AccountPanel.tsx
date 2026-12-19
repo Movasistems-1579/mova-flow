@@ -46,7 +46,20 @@ export function AuthGate(props: { children: (ctx: AccountContext) => ReactNode }
     service, account, persist, setAccount,
     logout: async () => { await service.logout(account.token); persist(); setAccountState(null) },
   } : null, [account, service]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Prévia/produção: sem login. Conta local automática (só neste aparelho); a tela de login dev
+  // só aparece com VITE_FLOW_DEV_LOGIN=1.
+  const autoLocal = import.meta.env.VITE_FLOW_DEV_LOGIN !== '1'
+  useEffect(() => {
+    if (!autoLocal || account) return
+    const creds = { email: 'local@mova-flow.local', password: 'Mova-Flow-Local-2026!' }
+    void (async () => {
+      try {
+        setAccount(service.hasUsers() ? await service.login(creds) : await service.bootstrapOwner({ ...creds, workspaceName: 'MOVESCOLAR' }))
+      } catch { /* cai na tela de login dev */ }
+    })()
+  }, [autoLocal, account]) // eslint-disable-line react-hooks/exhaustive-deps
   if (ctx) return <>{props.children(ctx)}</>
+  if (autoLocal && !error) return null
 
   return (
     <main className="auth-shell">

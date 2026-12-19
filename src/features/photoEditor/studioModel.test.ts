@@ -36,9 +36,13 @@ describe('MOVA Flow Photo Studio', () => {
     expect(gray[0]).toBe(gray[1]); expect(gray[1]).toBe(gray[2])
   })
   it('modelos cobrem os dez usos pedidos e antes/depois tem duas fotos', () => {
-    expect(STUDIO_TEMPLATES).toHaveLength(10)
+    expect(STUDIO_TEMPLATES).toHaveLength(13)
+    expect(STUDIO_TEMPLATES.map((t) => t.id)).toEqual(expect.arrayContaining(['natal', 'black-friday', 'dia-das-maes']))
     const beforeAfter = projectFromTemplate('antes-depois')
     expect(beforeAfter.layers.filter((l) => l.kind === 'photo')).toHaveLength(2)
+    const marcas = beforeAfter.layers.filter((l) => l.id.startsWith('marca-') && l.kind === 'logo')
+    expect(marcas).toHaveLength(2)
+    expect(marcas.every((l) => l.kind === 'logo' && l.rotation === 0 && l.opacity < 1)).toBe(true)
     expect(projectFromTemplate('portfolio').layers.some((l) => l.kind === 'logo')).toBe(true)
   })
   it('tipografia segue a proporção estreita do criado-mudo em todos os modelos', () => {

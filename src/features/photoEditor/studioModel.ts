@@ -191,6 +191,11 @@ function setText(layers: StudioLayer[], id: string, text: string, color?: string
   if (layer) { layer.text = text; if (color) layer.color = color }
   return layers
 }
+function occasion(layers: StudioLayer[], title: string, subtitle: string, titleColor: string, accent: string) {
+  setText(layers, 'titulo', title, titleColor); setText(layers, 'subtitulo', subtitle, accent)
+  const bar = layers.find((x) => x.id === 'barra-titulo'); if (bar) bar.color = accent
+  return layers
+}
 export const STUDIO_TEMPLATES: StudioTemplate[] = [
   { id: 'portfolio', name: 'Portfólio de móveis planejados', detail: 'Layout MOVESCOLAR principal.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b', build: () => baseLayers() },
   { id: 'ambientes', name: 'Divulgação de ambientes', detail: 'Foto grande com chamada do ambiente.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b',
@@ -199,6 +204,9 @@ export const STUDIO_TEMPLATES: StudioTemplate[] = [
     build: () => [...baseLayers().filter((l) => l.kind !== 'photo'),
       photoLayer('foto-antes', 'main', 0.037, 0.17, 0.455, 0.62),
       photoLayer('foto-depois', 'second', 0.508, 0.17, 0.455, 0.62),
+      // marca d'água discreta (logo oficial, sem girar) no canto de cada foto
+      { ...logoLayer(0.41, 0.72, 0.05), id: 'marca-antes', name: "Marca d'água antes", opacity: 0.5 },
+      { ...logoLayer(0.88, 0.72, 0.05), id: 'marca-depois', name: "Marca d'água depois", opacity: 0.5 },
       textLayer('rotulo-antes', 'Rótulo antes', 'ANTES', 0.06, 0.8, 18, 500, '#242424', 0, 0.4, 0.88),
       textLayer('rotulo-depois', 'Rótulo depois', 'DEPOIS', 0.53, 0.8, 18, 500, '#f26a1b', 0, 0.4, 0.88)] },
   { id: 'projetos', name: 'Apresentação de projetos', detail: 'Projeto com título e cidade.', format: 'vertical', background: '#ffffff', accent: '#242424',
@@ -213,6 +221,13 @@ export const STUDIO_TEMPLATES: StudioTemplate[] = [
   { id: 'depoimentos', name: 'Depoimentos de clientes', detail: 'Foto menor e fala do cliente.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b',
     build: variant((l) => [...setText(l, 'titulo', '“FICOU EXATAMENTE COMO SONHAMOS.”'),
       textLayer('cliente', 'Nome do cliente', 'CLIENTE MOVESCOLAR', 0.085, 0.885, 14, 300, '#7a766e', 0, 0.84, 0.88)]) },
+  // modelos por ocasião: mesma estrutura MOVESCOLAR e logo oficial, só texto e cores mudam
+  { id: 'natal', name: 'Natal', detail: 'Boas festas da equipe MOVESCOLAR.', format: 'vertical', background: '#f4f1ea', accent: '#b3261e',
+    build: variant((l) => occasion(l, 'FELIZ NATAL', 'BOAS FESTAS DA EQUIPE MOVESCOLAR', '#1f5d3a', '#b3261e')) },
+  { id: 'black-friday', name: 'Black Friday', detail: 'Oferta forte em fundo escuro.', format: 'vertical', background: '#242424', accent: '#f26a1b',
+    build: variant((l) => occasion(setText(l, 'marca', 'MOVESCOLAR', '#ffffff'), 'BLACK FRIDAY', 'CONDIÇÕES ESPECIAIS · CHAME NO WHATSAPP', '#ffffff', '#f26a1b')) },
+  { id: 'dia-das-maes', name: 'Dia das Mães', detail: 'Homenagem com tom suave.', format: 'vertical', background: '#f6ebe7', accent: '#c45c71',
+    build: variant((l) => occasion(l, 'FELIZ DIA DAS MÃES', 'UM LAR PLANEJADO COM CARINHO', '#8a3a4c', '#c45c71')) },
   { id: 'institucional', name: 'Apresentação institucional', detail: 'Marca e posicionamento.', format: 'landscape', background: '#f4f1ea', accent: '#f26a1b',
     build: variant((l) => setText(l, 'titulo', 'MÓVEIS SOB MEDIDA EM ARACAJU')) },
   { id: 'instagram', name: 'Publicações para Instagram', detail: 'Feed vertical pronto.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b',
