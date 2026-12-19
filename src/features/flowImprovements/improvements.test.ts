@@ -70,3 +70,22 @@ describe('vídeo curto (Reels)', () => {
     expect(reelFrameAt(10.5, 4).endCard).toBe(true)
   })
 })
+
+describe('posts, calendário e depoimentos', () => {
+  it('rascunho nasce para revisar, com WhatsApp', async () => {
+    const { newDraft } = await import('./posts.ts')
+    const d = newDraft({ titulo: 'Cozinha planejada', cidade: 'Aracaju/SE' })
+    expect(d.status).toBe('para_revisar'); expect(d.legenda).toContain('(79) 99924-9034')
+  })
+  it('semana vai de segunda a domingo', async () => {
+    const { weekDays } = await import('./posts.ts')
+    const w = weekDays(new Date(2026, 11, 19)) // sábado
+    expect(w).toHaveLength(7); expect(w[0].iso).toBe('2026-12-14'); expect(w[6].iso).toBe('2026-12-20')
+  })
+  it('só nota 5 vira card e texto longo é cortado', async () => {
+    const { testimonialCard } = await import('./posts.ts')
+    expect(testimonialCard({ id: '1', texto: 'Ficou lindo', cliente: 'Ana', nota: 4 })).toBeNull()
+    const c = testimonialCard({ id: '2', texto: 'x'.repeat(200), cliente: '', nota: 5 })
+    expect(c!.titulo.length).toBeLessThan(95); expect(c!.cliente).toBe('CLIENTE MOVESCOLAR')
+  })
+})

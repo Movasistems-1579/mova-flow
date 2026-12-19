@@ -12,6 +12,7 @@ import {
 const BridgePanel = lazy(() => import('./BridgePanel.tsx').then((m) => ({ default: m.BridgePanel })))
 const PhotoEditorPanel = lazy(() => import('./PhotoEditorPanel.tsx').then((m) => ({ default: m.PhotoEditorPanel })))
 const WorkspacesPanel = lazy(() => import('./WorkspacesPanel.tsx').then((m) => ({ default: m.WorkspacesPanel })))
+const PostsPanel = lazy(() => import('./PostsPanel.tsx').then((m) => ({ default: m.PostsPanel })))
 const AutomationsPanel = lazy(() => import('./AutomationsPanel.tsx').then((m) => ({ default: m.AutomationsPanel })))
 import { AccountPanel, AuthGate, type AccountContext } from './AccountPanel.tsx'
 import type { BridgeEventRecord, BridgeRule } from '../features/bridge/bridgeModel.ts'
@@ -72,6 +73,7 @@ function AppShellInner(props: { ctx: AccountContext }) {
   const [section, setSection] = useState<Section>('editor')
   const [editorFormat, setEditorFormat] = useState<'vertical' | 'square'>('vertical')
   const [editorTemplate, setEditorTemplate] = useState<string | undefined>(undefined)
+  const [editorTexts, setEditorTexts] = useState<Record<string, string> | undefined>(undefined)
   const [workflows, setWorkflows] = useState<StoredWorkflow[]>(() => loadWorkflows())
   const [executions, setExecutions] = useState<StoredExecution[]>(() => loadExecutions())
   const [bridgeRules, setBridgeRules] = useState<BridgeRule[]>(() => loadBridgeRules())
@@ -281,7 +283,7 @@ function AppShellInner(props: { ctx: AccountContext }) {
           </div>
         )}
         {section === 'models' && !editing && !running && (
-          <Models onOpenEditor={(format, template) => { setEditorFormat(format); setEditorTemplate(template); go('editor') }} />
+          <Models onOpenEditor={(format, template) => { setEditorFormat(format); setEditorTemplate(template); setEditorTexts(undefined); go('editor') }} />
         )}
         {section === 'automation' && !editing && !running && (<>
           <AutomationHub stats={stats} bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
@@ -290,6 +292,8 @@ function AppShellInner(props: { ctx: AccountContext }) {
             onCreate={createWorkflow} />
           <Suspense fallback={<p className="muted">Abrindo automações…</p>}>
             <AutomationsPanel workspaceId={ctx.account.workspace.id} workspaceName={ctx.account.workspace.name} />
+            <PostsPanel workspaceId={ctx.account.workspace.id}
+              onOpenEditor={(template, texts) => { setEditorFormat('vertical'); setEditorTemplate(template); setEditorTexts(texts); go('editor') }} />
           </Suspense>
           <Overview stats={stats} workflows={workflows} executions={executions}
             bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
@@ -337,7 +341,7 @@ function AppShellInner(props: { ctx: AccountContext }) {
           </Suspense>
         )}
         {section === 'editor' && !editing && !running && (
-          <Suspense fallback={<p className="muted">Abrindo o editor de fotos…</p>}><PhotoEditorPanel key={`${editorFormat}-${editorTemplate ?? 'salvo'}`} initialFormat={editorFormat} initialTemplate={editorTemplate} /></Suspense>
+          <Suspense fallback={<p className="muted">Abrindo o editor de fotos…</p>}><PhotoEditorPanel key={`${editorFormat}-${editorTemplate ?? 'salvo'}-${JSON.stringify(editorTexts ?? {})}`} initialFormat={editorFormat} initialTemplate={editorTemplate} initialTexts={editorTexts} /></Suspense>
         )}
         {section === 'integrations' && !editing && !running && <Integrations />}
         {section === 'account' && !editing && !running && (

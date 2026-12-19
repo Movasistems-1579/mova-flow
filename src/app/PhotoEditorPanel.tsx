@@ -42,7 +42,7 @@ function downscaleDataUrl(image: HTMLImageElement) {
   return canvas.toDataURL('image/jpeg', 0.86)
 }
 
-export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square'; initialTemplate?: string } = {}) {
+export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square'; initialTemplate?: string; initialTexts?: Record<string, string> } = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const photoSlotRef = useRef<'main' | 'second'>('main')
@@ -55,6 +55,9 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
     if (saved && !props.initialTemplate) return saved.project
     const initial = projectFromTemplate(props.initialTemplate ?? 'portfolio')
     if (props.initialFormat) initial.format = props.initialFormat
+    for (const [id, text] of Object.entries(props.initialTexts ?? {})) {
+      const layer = initial.layers.find((l) => l.id === id); if (layer) layer.text = text
+    }
     return initial
   })
   const [history, setHistory] = useState<History>({ past: [], future: [] })
