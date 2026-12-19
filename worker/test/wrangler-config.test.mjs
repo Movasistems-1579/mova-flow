@@ -1,4 +1,4 @@
-// Guarda do pacote crítico: a ponte 0.15.1 precisa continuar versionável
+// Guarda do pacote crítico: a ponte 0.19.0-dev candidata precisa continuar versionável
 // (destinos dev/prod + service bindings no wrangler.toml, sem segredo).
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -16,6 +16,7 @@ test('wrangler.toml versiona destinos dev/prod e service bindings', () => {
     'binding = "CONNECT_DEV_SERVICE"',
     'binding = "GESTAO_DEV_SERVICE"',
     'binding = "DB"',
+    'BRIDGE_RETENTION_DAYS = "90"',
   ]) assert.ok(toml.includes(needle), `faltando no wrangler.toml: ${needle}`)
 })
 
@@ -26,11 +27,18 @@ test('wrangler.toml não contém segredo (só nomes em comentário)', () => {
   assert.ok(!/database_id\s*=\s*"(?!SUBSTITUIR)/.test(toml))
 })
 
-test('código da ponte declara 0.15.1, health e teste só em dev', () => {
-  assert.ok(source.includes("export const VERSION = '0.15.1'"))
+test('código da ponte declara 0.19.0-dev, health e teste só em dev', () => {
+  assert.ok(source.includes("export const VERSION = '0.19.0-dev'"))
   assert.ok(source.includes("path === '/' || path === '/health'"))
   assert.ok(source.includes('devDestinationsConfigured'))
   assert.ok(source.includes('só destino dev recebe teste'))
   assert.ok(source.includes('env.CONNECT_SERVICE'))
   assert.ok(source.includes('env.CONNECT_DEV_SERVICE'))
+})
+
+test('entrypoint do Worker não expõe exports nomeados (workerd)', () => {
+  const entry = readFileSync(new URL('../src/entry.js', import.meta.url), 'utf8')
+  assert.ok(toml.includes('main = "src/entry.js"'))
+  assert.ok(entry.includes('export default worker'))
+  assert.ok(!/export (const|function|class|let|var)/.test(entry))
 })

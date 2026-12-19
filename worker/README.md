@@ -68,3 +68,13 @@ em 2026-12-15 — reconciliar antes de qualquer redeploy.
 > D1/secrets/bindings/cron/claim/destinos antes de qualquer redeploy.
 > `database_id` segue placeholder neste arquivo (ID real só no registro
 > local de rollback, fora do repositório público).
+
+## Candidata 0.16.0 (branch de finalização, não publicada)
+
+Claim atômico de entrega, minimização de payload, LGPD base legal +
+finalidade, workspace/allowlist (`BRIDGE_ALLOWED_WORKSPACES`), retenção
+configurável (`BRIDGE_RETENTION_DAYS`/`BRIDGE_TEST_RETENTION_DAYS`),
+health público mínimo (detalhe só com chave admin) e logs sem segredo.
+Produção segue 0.15.1: não redeployar sem reconciliar o código publicado
+byte a byte preservando D1/secrets/bindings/cron/claim/destinos — ver
+`docs/FINALIZACAO_FLOW_PONTE_2026-12-15.md`.

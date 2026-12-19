@@ -42,6 +42,21 @@ describe('ponte real preparada — envelope e idempotência', () => {
     expect(foraDoCatalogo.ok).toBe(false)
   })
 
+  it('origem explícita: envelope injeta data.origem; divergência rejeita (id livre, sem gestao_)', () => {
+    const envelope = makeBridgeEnvelope('orcamento.aprovado',
+      { cliente: 'Maria', valor: 8500 }, { id: 'orc-aprovado-0001' })
+    expect(envelope.data.origem).toBe('gestao')
+    const ok = validateBridgeEnvelope({ ...envelope, data: { cliente: 'Maria' } })
+    expect(ok.ok).toBe(true)
+    if (ok.ok) expect(ok.envelope.data.origem).toBe('gestao')
+    const spoof = validateBridgeEnvelope({
+      version: 1, id: 'evt_spoof', type: 'orcamento.aprovado', source: 'gestao',
+      workspaceId: 'w1', occurredAt: new Date().toISOString(), data: { origem: 'connect' },
+    })
+    expect(spoof.ok).toBe(false)
+    if (!spoof.ok) expect(spoof.errors.join(' ')).toContain('origem validada do envelope')
+  })
+
   it('mesmo id duas vezes não executa duas vezes (duplicado ignorado)', async () => {
     const rules = seedBridgeRules()
     const envelope = makeBridgeEnvelope('orcamento.aprovado', { cliente: 'Maria', valor: 8500 }, { id: 'evt_dup' })

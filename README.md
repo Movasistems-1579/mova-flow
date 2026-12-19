@@ -258,3 +258,26 @@ site publicado. Envio real continua desligado; Connect/Gestão não tocados.
 > CI: arquivos em `.github/workflows/` estão no ZIP/local; push recusado
 > com 403 por falta de permissão de workflows do app do GitHub — liberar a
 > permissão ou subir manualmente para ativar. Sem isso, a CI não roda.
+
+> **Missão 4 (15/12/2026, não publicada):** site candidato 0.20.0-dev +
+> Ponte candidata 0.18.0-dev na branch
+> `feature/flow-origem-explicita-multiworkspace` (empilhada no PR #5) —
+> origem explícita do envelope (id livre, sem prefixo `gestao_`), fixture
+> compartilhada v2, integrações/credenciais/anti-escalação/revogação/
+> persistência íntegra no multiworkspace dev. Detalhe em
+> `docs/MISSAO4_FLOW_ORIGEM_MULTIWORKSPACE.md`. Produção 0.18.1/0.15.1 intacta.
+>
+> **Missão 3 (15/12/2026, não publicada):** site candidato 0.19.0-dev +
+> Ponte candidata 0.17.0-dev na branch `feature/flow-multiworkspace`
+> (empilhada no PR #3; PR #4 reconciliado nela) — workspaces genéricos
+> isolados, fluxos/condições/ações, histórico/reexecução, webhooks HMAC,
+> conectores por referência, permissões e limites de plano em dev local.
+> Detalhe em `docs/MISSAO3_FLOW_MULTIWORKSPACE.md`. Produção 0.18.1/0.15.1 intacta.
+>
+> **Branch de finalização (15/12/2026, não publicada):** site candidato
+> 0.18.3-dev + Ponte candidata 0.16.1-dev (P1, branch; produção 0.18.1/0.15.1 intacta) — claim atômico, minimização,
+> LGPD base legal+finalidade, workspace/allowlist, retenção configurável,
+> health mínimo, ErrorBoundary, headers/cache, Vite/Vitest atualizados e
+> CI com lint/`npm audit` sem deploy. Produção segue site 0.18.1 e Ponte
+> 0.15.1; Ponte não redeployar sem reconciliar byte a byte. Detalhe em
+> `docs/FINALIZACAO_FLOW_PONTE_2026-12-15.md`.

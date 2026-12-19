@@ -1,10 +1,10 @@
 {
   "name": "mova-flow",
   "private": true,
-  "version": "0.18.1",
+  "version": "0.21.0-dev",
   "type": "module",
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=22.5.0"
   },
   "scripts": {
     "dev": "vite",
@@ -17,7 +17,10 @@
     "test:node": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:worker": "node --test worker/test/*.test.mjs",
     "icons": "python3 scripts/generate-icons.py",
-    "verify": "npm run typecheck && npm test && npm run test:engine && npm run test:worker && npm run build"
+    "verify": "npm run lint && npm run typecheck && npm test && npm run test:engine && npm run test:worker && npm run test:scripts && npm run build",
+    "lint": "node scripts/check-static.mjs",
+    "ci:local": "node scripts/ci-local.mjs",
+    "test:scripts": "node --test scripts/*.test.mjs"
   },
   "dependencies": {
     "@fontsource/montserrat": "5.2.8",
@@ -27,9 +30,9 @@
   "devDependencies": {
     "@types/react": "19.0.8",
     "@types/react-dom": "19.0.3",
-    "@vitejs/plugin-react": "4.3.4",
+    "@vitejs/plugin-react": "4.7.0",
     "typescript": "5.7.3",
-    "vite": "6.1.0",
-    "vitest": "3.0.5"
+    "vite": "6.4.6",
+    "vitest": "3.2.7"
   }
 }

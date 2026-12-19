@@ -172,3 +172,73 @@ export function loadBridgeConfig(): BridgeConnectionConfig {
 export function saveBridgeConfig(config: BridgeConnectionConfig): void {
   writeJson(BRIDGE_CONFIG_KEY, config)
 }
+
+/** Backup local exportável (P1 persistência): fluxos, execuções e regras.
+ * NUNCA inclui chave da ponte, segredo ou config de destino. Importação
+ * valida versão, tamanho e forma; chave com cara de segredo é removida. */
+export interface LocalBackup {
+  app: 'mova-flow'
+  version: 1
+  exportedAt: string
+  workflows: StoredWorkflow[]
+  executions: StoredExecution[]
+  bridgeRules: BridgeRule[]
+  checksum: string
+}
+function checksum(text: string): string {
+  let h1 = 0xdeadbeef; let h2 = 0x41c6ce57
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i)
+    h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0')
+}
+const SECRET_KEY_RE = /(secret|token|senha|password|api[_-]?key|authorization|bridge[_-]?key)/i
+function stripSecrets(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripSecrets)
+  if (!value || typeof value !== 'object') return value
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (!SECRET_KEY_RE.test(k)) out[k] = stripSecrets(v)
+  }
+  return out
+}
+export function buildLocalBackup(data: {
+  workflows: StoredWorkflow[]; executions: StoredExecution[]; bridgeRules: BridgeRule[]
+}, exportedAt = new Date().toISOString()): LocalBackup {
+  const clean = stripSecrets({
+    workflows: data.workflows.slice(0, 500),
+    executions: data.executions.slice(0, 200),
+    bridgeRules: data.bridgeRules.slice(0, 100),
+  }) as Pick<LocalBackup, 'workflows' | 'executions' | 'bridgeRules'>
+  const body = { app: 'mova-flow' as const, version: 1 as const, exportedAt, ...clean }
+  return { ...body, checksum: checksum(JSON.stringify(body)) }
+}
+export function parseLocalBackup(text: string): { ok: true; backup: LocalBackup } | { ok: false; error: string } {
+  if (text.length > 5 * 1024 * 1024) return { ok: false, error: 'Arquivo de backup maior que 5 MB.' }
+  let raw: unknown
+  try { raw = JSON.parse(text) } catch { return { ok: false, error: 'Arquivo não é JSON válido.' } }
+  if (!raw || typeof raw !== 'object') return { ok: false, error: 'Backup inválido.' }
+  const b = raw as Partial<LocalBackup>
+  if (b.app !== 'mova-flow' || b.version !== 1) return { ok: false, error: 'Backup de outro app ou versão não suportada.' }
+  if (!Array.isArray(b.workflows) || !Array.isArray(b.executions) || !Array.isArray(b.bridgeRules)) {
+    return { ok: false, error: 'Backup sem fluxos/execuções/regras.' }
+  }
+  const { checksum: given, ...body } = b as LocalBackup
+  if (typeof given !== 'string' || checksum(JSON.stringify(body)) !== given) {
+    return { ok: false, error: 'Checksum não confere: arquivo alterado ou corrompido.' }
+  }
+  const clean = stripSecrets(body) as Omit<LocalBackup, 'checksum'>
+  return {
+    ok: true,
+    backup: {
+      ...clean,
+      workflows: clean.workflows.filter(isWorkflow).slice(0, 500),
+      executions: clean.executions.filter(isExecution).slice(0, 200),
+      bridgeRules: clean.bridgeRules.filter(isBridgeRule).slice(0, 100),
+      checksum: given,
+    },
+  }
+}
