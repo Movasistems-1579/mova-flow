@@ -1,4 +1,4 @@
-// Etapa 6 — regressão estática: Fotos primeiro, menu mobile, logo,
+// Etapa 6 — regressão estática: Estúdio primeiro, menu mobile, logo,
 // acessibilidade e mobile. Não substitui navegador/iPhone físico.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
@@ -11,11 +11,11 @@ const styles = read('src/styles.css')
 const index = read('index.html')
 const backend = read('src/features/bridge/bridgeBackend.ts')
 
-test('abre em Fotos e menu é Fotos/Modelos/Automação/Mais nessa ordem', () => {
-  assert.match(shell, /useState<Section>\('editor'\)/)
-  const labels = [...shell.matchAll(/\{ id: '(?:editor|models|automation|more)', label: '([^']+)' \}/g)]
+test('abre em Estúdio e menu é Estúdio/Editor/Modelos/Automação/Mais nessa ordem', () => {
+  assert.match(shell, /useState<Section>\('home'\)/)
+  const labels = [...shell.matchAll(/\{ id: '(?:home|editor|models|automation|more)', label: '([^']+)' \}/g)]
     .map((m) => m[1])
-  assert.deepEqual(labels.slice(0, 4), ['Fotos', 'Modelos', 'Automação', 'Mais'])
+  assert.deepEqual(labels.slice(0, 5), ['Estúdio', 'Editor', 'Modelos', 'Automação', 'Mais'])
   assert.match(shell, /className="mobile-nav" aria-label="Navegação principal no celular"/)
   assert.match(shell, /aria-current=\{active \? 'page' : undefined\}/)
 })
@@ -24,7 +24,7 @@ test('logo MOVA exato presente com alt e dimensões; identidade preservada', () 
   assert.ok(existsSync(new URL('../public/mova-flow-logo.svg', import.meta.url)))
   assert.ok(existsSync(new URL('../public/movescolar-logo.png', import.meta.url)))
   assert.match(shell, /mova-flow-logo\.svg`\} alt="MOVA Flow" width="484" height="647"/)
-  assert.match(shell, /Montserrat na aba Fotos/)
+  assert.match(styles, /\.photo-editor\{font-family:Montserrat/); assert.match(shell, /studio-brand-name/)
 })
 
 test('login acessível: labels, autocomplete, status e alerta', () => {

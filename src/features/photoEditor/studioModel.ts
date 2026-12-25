@@ -180,7 +180,7 @@ function baseLayers(): StudioLayer[] {
 }
 
 export interface StudioTemplate {
-  id: string; name: string; detail: string; format: StudioFormat
+  id: string; name: string; detail: string; format: StudioFormat; collection?: 'marcenaria'
   background: string; accent: string; build: () => StudioLayer[]
 }
 function variant(mutator: (layers: StudioLayer[]) => StudioLayer[]): () => StudioLayer[] {
@@ -196,7 +196,87 @@ function occasion(layers: StudioLayer[], title: string, subtitle: string, titleC
   const bar = layers.find((x) => x.id === 'barra-titulo'); if (bar) bar.color = accent
   return layers
 }
+/* Coleção marcenaria: layouts próprios, todos editáveis, com a marca oficial. */
+function designShape(id: string, name: string, x: number, y: number, width: number, height: number, color: string): StudioLayer {
+  return {id,name,kind:'shape',shape:'rect',x,y,width,height,color,rotation:0,opacity:1,visible:true,locked:false}
+}
+const MARCA='#f26a1b', PAPEL='#f4f1ea', GRAFITE='#242720', CINZA='#66665d', CLARO='#fffdf8'
+function craftText(id:string,name:string,text:string,x:number,y:number,size:number,width:number,color=GRAFITE,weight:300|400|500=500,spacing=0) {
+  return {...textLayer(id,name,text,x,y,size,weight,color,spacing,width,1),height:.05}
+}
+function craftBrand(x=.06,y=.035,color=GRAFITE) {
+  return [craftText('marca','Nome da marca','MOVESCOLAR',x,y,27,.58,color,500,1),
+    craftText('marca-sub','Descrição da marca','MÓVEIS SOB MEDIDA',x,y+.029,15,.55,color,400,2)]
+}
+const CRAFT_TEMPLATES: StudioTemplate[]=[
+ {id:'marcenaria-editorial',collection:'marcenaria',name:'Ambiente em destaque',detail:'Portfólio editorial com fotografia dominante.',format:'vertical',background:PAPEL,accent:MARCA,
+  build:()=>[
+   photoLayer('foto-principal','main',.045,.125,.91,.68), ...craftBrand(),
+   designShape('barra-titulo','Acento laranja',.06,.834,.008,.10,MARCA),
+   craftText('titulo','Nome do ambiente','COZINHA PLANEJADA',.085,.832,44,.82),
+   craftText('subtitulo','Local / assinatura','ARACAJU · SERGIPE',.085,.906,20,.78,CINZA,400,1.5),
+   logoLayer(.865,.035,.075),
+  ]},
+ {id:'marcenaria-detalhes',collection:'marcenaria',name:'Detalhes & acabamento',detail:'Duas imagens para mostrar textura, ferragens e precisão.',format:'vertical',background:CLARO,accent:MARCA,
+  build:()=>[
+   ...craftBrand(),logoLayer(.865,.035,.07),
+   photoLayer('foto-principal','main',.05,.13,.9,.49),
+   photoLayer('foto-detalhe','second',.05,.64,.40,.25),
+   craftText('chamada','Legenda técnica','O ACABAMENTO',.48,.645,22,.45,CINZA,500,1.5),
+   craftText('titulo','Detalhe destacado','Detalhes que fazem a diferença.',.48,.68,38,.46,GRAFITE,500,0),
+   craftText('subtitulo','Material ou ferragem','MATERIAL · ACABAMENTO',.48,.818,16,.44,CINZA,400),
+   designShape('linha-acento','Linha de acabamento',.48,.875,.45,.004,MARCA),
+   craftText('rodape','Assinatura','MARcenaria sob medida · Aracaju'.toUpperCase(),.05,.925,17,.88,CINZA,400,1)
+  ]},
+ {id:'marcenaria-prancha',collection:'marcenaria',name:'Prancha para cliente',detail:'Apresentação horizontal com imagem, ambiente e especificações editáveis.',format:'landscape',background:PAPEL,accent:MARCA,
+  build:()=>[
+   photoLayer('foto-principal','main',.025,.035,.62,.93),
+   logoLayer(.90,.045,.045),
+   craftText('marca','Nome da marca','MOVESCOLAR',.68,.055,28,.20,GRAFITE,500,1),
+   craftText('marca-sub','Tipo de apresentação','APRESENTAÇÃO DE PROJETO',.68,.101,17,.28,CINZA,400,1),
+   designShape('linha-acento','Linha divisória',.68,.17,.27,.004,MARCA),
+   craftText('titulo','Nome do ambiente','SEU PROJETO',.68,.205,48,.28),
+   craftText('rotulo-ambiente','Identificação','AMBIENTE',.68,.34,16,.25,CINZA,500,2),
+   craftText('campo-ambiente','Descrição do ambiente','Informe o ambiente',.68,.385,24,.28),
+   craftText('rotulo-material','Identificação material','MATERIAL / ACABAMENTO',.68,.48,16,.28,CINZA,500,1),
+   craftText('campo-material','Descrição material','Informe material e cor',.68,.525,24,.27),
+   craftText('subtitulo','Observação','Estudo visual · medidas a conferir',.68,.75,19,.27,CINZA,400),
+   designShape('rodape-acento','Acento da marca',.68,.89,.27,.005,MARCA),
+  ]},
+ {id:'marcenaria-entrega',collection:'marcenaria',name:'Projeto entregue',detail:'Foto de entrega com identidade sofisticada para o portfólio.',format:'vertical',background:GRAFITE,accent:MARCA,
+  build:()=>[
+   photoLayer('foto-principal','main',.035,.12,.93,.67),
+   ...craftBrand(.045,.025,CLARO),
+   designShape('selo-entrega','Fundo do selo de entrega',.725,.035,.23,.05,MARCA),
+   {...craftText('selo-texto','Texto do selo','ENTREGUE',.725,.042,21,.23,CLARO,500,1),align:'center' as const},
+   craftText('titulo','Nome do projeto','PROJETO ENTREGUE',.045,.825,44,.86,CLARO,500),
+   craftText('subtitulo','Descrição','FEITO SOB MEDIDA PARA O SEU ESPAÇO',.045,.90,19,.8,'#c4c2b6',400,1),
+   designShape('logo-base','Base clara da logo',.87,.86,.09,.09,CLARO),logoLayer(.88,.87,.07),
+  ]},
+ {id:'marcenaria-comparativo',collection:'marcenaria',name:'Projeto × resultado',detail:'Mostre o render do projeto e o móvel final, sem misturar imagens.',format:'square',background:PAPEL,accent:MARCA,
+  build:()=>[
+   ...craftBrand(),logoLayer(.86,.035,.075),
+   photoLayer('foto-projeto','main',.04,.17,.45,.58),photoLayer('foto-resultado','second',.51,.17,.45,.58),
+   craftText('rotulo-projeto','Rótulo da referência','01 · PROJETO',.04,.76,23,.43,CINZA,500,1),
+   craftText('rotulo-resultado','Rótulo da execução','02 · RESULTADO',.51,.76,23,.43,MARCA,500,1),
+   designShape('separador','Linha editorial',.04,.82,.92,.003,'#c9c4b8'),
+   craftText('titulo','Nome do trabalho','DA IDEIA À REALIZAÇÃO',.04,.846,34,.91),
+   craftText('subtitulo','Descrição complementar','Use a imagem do projeto e a foto real da obra.',.04,.91,18,.90,CINZA,400),
+  ]},
+ {id:'marcenaria-story',collection:'marcenaria',name:'Story de obra',detail:'Uma obra em tela cheia, com chamada para orçamento.',format:'story',background:PAPEL,accent:MARCA,
+  build:()=>[
+   photoLayer('foto-principal','main',0,.105,1,.66),...craftBrand(.055,.03),
+   logoLayer(.85,.03,.09),
+   designShape('rodape','Painel editorial',0,.765,1,.235,GRAFITE),
+   craftText('titulo','Nome do ambiente','MÓVEIS SOB MEDIDA',.06,.79,54,.88,CLARO,500),
+   craftText('subtitulo','Chamada','PEÇA SEU ORÇAMENTO',.06,.87,28,.86,'#f0c29b',500,1),
+   designShape('linha-acento','Acento laranja',.06,.94,.25,.006,MARCA),
+  ]},
+]
+export function isCraftTemplate(id:string) { return CRAFT_TEMPLATES.some(t=>t.id===id) }
+
 export const STUDIO_TEMPLATES: StudioTemplate[] = [
+  ...CRAFT_TEMPLATES,
   { id: 'portfolio', name: 'Portfólio de móveis planejados', detail: 'Layout MOVESCOLAR principal.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b', build: () => baseLayers() },
   { id: 'ambientes', name: 'Divulgação de ambientes', detail: 'Foto grande com chamada do ambiente.', format: 'vertical', background: '#f4f1ea', accent: '#f26a1b',
     build: variant((l) => setText(l, 'titulo', 'COZINHA PLANEJADA')) },
@@ -245,13 +325,14 @@ export const STUDIO_TEMPLATES: StudioTemplate[] = [
 ]
 
 export function projectFromTemplate(templateId: string): StudioProject {
-  const template = STUDIO_TEMPLATES.find((t) => t.id === templateId) ?? STUDIO_TEMPLATES[0]
+  const template = STUDIO_TEMPLATES.find((t) => t.id === templateId) ?? STUDIO_TEMPLATES.find((t) => t.id === 'portfolio')!
   const layers = template.build()
-  return applyTypographyPreset({ version: 1, typographyVersion: 2, templateId: template.id,
+  const project: StudioProject={ version: 1, typographyVersion: 2, templateId: template.id,
     format: template.format, background: template.background, accent: template.accent,
     adjustments: { ...DEFAULT_ADJUSTMENTS }, filter: 'natural', filterIntensity: 100,
     layers, selectedId: layers.find((l) => l.kind === 'photo')?.id ?? null,
-    exportType: 'png', exportQuality: 92 }, 'movescolar-classico')
+    exportType: 'png', exportQuality: 92 }
+  return template.collection==='marcenaria' ? project : applyTypographyPreset(project, 'movescolar-classico')
 }
 
 export function moveLayer(layers: StudioLayer[], id: string, delta: -1 | 1): StudioLayer[] {
@@ -322,6 +403,7 @@ export function parseSavedProject(raw: string | null): { project: StudioProject;
 /** Aplica um preset de tipografia/layout às camadas da identidade, preservando
  * texto, cor, foto e demais camadas. Funciona em todos os formatos/modelos. */
 export function applyTypographyPreset(project: StudioProject, presetId: TypographyPresetId): StudioProject {
+  if (isCraftTemplate(project.templateId)) return project;
   const preset = TYPOGRAPHY_PRESETS.find((item) => item.id === presetId) ?? TYPOGRAPHY_PRESETS[0]
   const story = project.format === 'story'
   const tokens: Record<string, TypographyToken> = {
@@ -359,6 +441,7 @@ export function applyTypographyPreset(project: StudioProject, presetId: Typograp
 /** Projetos salvos antes da calibração do criado-mudo recebem o preset clássico,
  * preservando texto, cor e demais camadas. */
 export function normalizeTypography(project: StudioProject): StudioProject {
+  if (isCraftTemplate(project.templateId)) return project;
   if (project.typographyVersion === 2) {
     return project.typographyPreset ? project : { ...project, typographyPreset: 'movescolar-classico' }
   }

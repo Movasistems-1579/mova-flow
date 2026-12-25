@@ -1,0 +1,7 @@
+MOVA Flow Studio 0.23.0-dev — 25/12/2026
+npm run verify: exit 0; lint, typecheck, build, 118 Vitest + 20 engine + 53 Worker + 8 scripts = 199 testes aprovados.
+Chromium desktop: ficha, duas fotos fictícias, persistência após reload, portfólio, material, slider 80%, PDF gerado e aberto por pdfinfo (1 pág, PDF 1.4), PNGs nos quatro tamanhos, marca, aprovação registrada e invalidada após edição.
+Chromium viewport 390x844: sem overflow horizontal, sem erro JS no fluxo testado.
+Vídeo gerado no Chromium, ffprobe: H264, 720x1280, 4.53s, sem áudio.
+Prévia privada com CSP bloqueando conexões externas repetiu o fluxo principal com sucesso.
+Limitações: gravação de vídeo depende do navegador; teste em iPhone real ainda não feito. Dados por workspace locais, não constituem autenticação ou compartilhamento seguro de servidor. Fluxo Gestão/Connect e envio não alterados.

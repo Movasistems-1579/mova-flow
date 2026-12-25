@@ -1,4 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { StudioDashboard, StudioIcon, type StudioEntry } from './StudioDashboard.tsx'
+import type { StudioFormat } from '../features/photoEditor/studioModel.ts'
 import {
   executeWorkflow, type ApprovalDecision, type ConditionOperator, type WaitMode, type WaitUnit,
   type WorkflowExecutionResult,
@@ -9,6 +11,8 @@ import {
   editorIssues, makeStep, newId, parseKeyValues, stepLabels, toDefinition,
   type EditorStep, type StoredExecution, type StoredWorkflow, type WorkflowCategory,
 } from '../features/workflows/editorModel.ts'
+const CreativeStudioPanel = lazy(() => import('./CreativeStudioPanel').then(m=>({default:m.CreativeStudioPanel})))
+const ModelGallery = lazy(() => import('./ModelGallery.tsx').then(m=>({default:m.ModelGallery})))
 const BridgePanel = lazy(() => import('./BridgePanel.tsx').then((m) => ({ default: m.BridgePanel })))
 const PhotoEditorPanel = lazy(() => import('./PhotoEditorPanel.tsx').then((m) => ({ default: m.PhotoEditorPanel })))
 const WorkspacesPanel = lazy(() => import('./WorkspacesPanel.tsx').then((m) => ({ default: m.WorkspacesPanel })))
@@ -23,27 +27,30 @@ import {
 } from '../lib/localStore.ts'
 import type { BridgeConnectionConfig, BridgeOutboundAction } from '../features/bridge/bridgeTransport.ts'
 
-type Section = 'editor' | 'models' | 'automation' | 'more' | 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions' | 'workspaces' | 'account'
-type PrimarySection = 'editor' | 'models' | 'automation' | 'more'
+type Section = 'creative' | 'home' | 'editor' | 'models' | 'automation' | 'more' | 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions' | 'workspaces' | 'account'
+type PrimarySection = 'home' | 'editor' | 'models' | 'automation' | 'more'
 const SECTIONS: { id: PrimarySection; label: string }[] = [
-  { id: 'editor', label: 'Fotos' },
+  { id: 'home', label: 'Estúdio' },
+  { id: 'editor', label: 'Editor' },
   { id: 'models', label: 'Modelos' },
   { id: 'automation', label: 'Automação' },
   { id: 'more', label: 'Mais' },
 ]
 const SECTION_TITLES: Record<Section, string> = {
-  editor: 'Fotos', models: 'Modelos', automation: 'Automação', more: 'Mais',
+  creative: 'Oficina criativa', home: 'Seu estúdio', editor: 'Editor criativo', models: 'Modelos', automation: 'Automação', more: 'Mais',
   overview: 'Automação', flows: 'Fluxos', bridge: 'Ponte MOVA', workspaces: 'Workspaces',
   integrations: 'Integrações', executions: 'Execuções', account: 'Conta e empresa',
 }
 const MOBILE_NAV: { id: PrimarySection; label: string; icon: string }[] = [
-  { id: 'editor', label: 'Fotos', icon: 'M4 5h16v14H4zM4 15l5-5 3 3 3-3 5 5M9 9h.01' },
+  { id: 'home', label: 'Estúdio', icon: 'M3 11l9-8 9 8v10h-6v-7H9v7H3z' },
+  { id: 'editor', label: 'Editor', icon: 'M4 5h16v14H4zM4 15l5-5 3 3 3-3 5 5M9 9h.01' },
   { id: 'models', label: 'Modelos', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
   { id: 'automation', label: 'Automação', icon: 'M6 3v6a3 3 0 0 0 3 3h9M18 21v-6a3 3 0 0 0-3-3H6M15 8l3 4-3 4M9 16l-3-4 3-4' },
   { id: 'more', label: 'Mais', icon: 'M5 12h.01M12 12h.01M19 12h.01' },
 ]
 function primarySection(section: Section): PrimarySection {
-  if (section === 'editor' || section === 'models' || section === 'more') return section
+  if (section === 'creative') return 'home'
+  if (section === 'home' || section === 'editor' || section === 'models' || section === 'more') return section
   return 'automation'
 }
 const STATUS_LABELS: Record<StoredWorkflow['status'], string> = {
@@ -70,8 +77,9 @@ export function AppShell() {
 }
 function AppShellInner(props: { ctx: AccountContext }) {
   const { ctx } = props
-  const [section, setSection] = useState<Section>('editor')
-  const [editorFormat, setEditorFormat] = useState<'vertical' | 'square'>('vertical')
+  const [section, setSection] = useState<Section>('home')
+  const [studioTool, setStudioTool] = useState<StudioEntry>('foto')
+  const [editorFormat, setEditorFormat] = useState<StudioFormat>('vertical')
   const [editorTemplate, setEditorTemplate] = useState<string | undefined>(undefined)
   const [editorTexts, setEditorTexts] = useState<Record<string, string> | undefined>(undefined)
   const [workflows, setWorkflows] = useState<StoredWorkflow[]>(() => loadWorkflows())
@@ -105,6 +113,9 @@ function AppShellInner(props: { ctx: AccountContext }) {
 
   function go(next: Section) {
     setSection(next); setEditingId(null); setRunningId(null); setSelectedExecutionId(null); setNotice(null)
+  }
+  function openStudioTool(tool: StudioEntry) {
+    setStudioTool(tool); setEditorTemplate(undefined); setEditorTexts(undefined); go('editor')
   }
   function createWorkflow() {
     const workflow = blankWorkflow()
@@ -252,27 +263,27 @@ function AppShellInner(props: { ctx: AccountContext }) {
   }, [executions.length])
   const title = SECTION_TITLES[section]
   return (
-    <main className="shell">
+    <main className={`shell flow-studio-shell ${section === 'home' ? 'studio-home-shell' : ''}`}>
       <aside className="sidebar">
         <div className="brand">
-          <img className="brand-logo" src={`${import.meta.env.BASE_URL}mova-flow-logo.svg`} alt="MOVA Flow" width="484" height="647" />
+          <img className="brand-logo" src={`${import.meta.env.BASE_URL}mova-flow-logo.svg`} alt="MOVA Flow" width="484" height="647" /><div className="studio-brand-name">MOVA <b>FLOW</b><small>S T U D I O</small></div>
         </div>
-        <p className="eyebrow">EDIÇÃO E AUTOMAÇÃO</p>
+        <p className="eyebrow">SEU ESPAÇO DE TRABALHO</p>
         <nav aria-label="Navegação principal">
           {SECTIONS.map((s) => (
             <button key={s.id} type="button" className={`nav-item ${primarySection(section) === s.id ? 'active' : ''}`}
               aria-current={primarySection(section) === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
-              <span className="nav-dot" aria-hidden="true" />{s.label}
+              <span className="studio-nav-icon" aria-hidden="true">{s.id === 'home' ? '⌂' : s.id === 'models' ? '▥' : s.id === 'automation' ? '↝' : s.id === 'more' ? '⋯' : <StudioIcon name="foto"/>}</span>{s.label}
             </button>
           ))}
         </nav>
-        <div className="sidebar-foot">Editor de fotos MOVESCOLAR.<br />Automação e Ponte MOVA no mesmo app.</div>
+        <div className="sidebar-foot"><span className="studio-foot-kicker"><span/> AMBIENTE LOCAL</span><br />Criação e automação.<br />Ecossistema MOVA.</div>
       </aside>
       <section className="content">
         <header className="topbar">
-          <div><span className="eyebrow">MOVA FLOW</span>
+          <div><span className="eyebrow">MOVA FLOW STUDIO</span>
             <h1>{editing ? 'Editar fluxo' : running ? 'Executar fluxo' : title}</h1></div>
-          <span className="env-pill">{ctx.account.workspace.name} · {ctx.account.user.email}</span>
+          <span className="env-pill"><span className="studio-live-dot"/> {ctx.account.workspace.name}</span>
           <button type="button" className="btn btn-small" onClick={() => void ctx.logout()}>Sair</button>
         </header>
         {notice && <p className="notice" role="status">{notice}</p>}
@@ -282,8 +293,10 @@ function AppShellInner(props: { ctx: AccountContext }) {
             <button type="button" className="btn" onClick={() => go('automation')}>← Automação</button>
           </div>
         )}
+        {section === 'home' && !editing && !running && <StudioDashboard workspace={ctx.account.workspace.name} stats={stats} onEditor={openStudioTool} onModels={() => go('models')} onAutomation={() => go('automation')} onExecutions={() => go('executions')} onCreative={() => go('creative')} />}
+        {section === 'creative' && !editing && !running && <Suspense fallback={<p className="muted">Abrindo oficina…</p>}><CreativeStudioPanel key={ctx.account.workspace.id} workspaceId={ctx.account.workspace.id} workspaceName={ctx.account.workspace.name} readOnly={ctx.account.session.role === 'viewer'} /></Suspense>}
         {section === 'models' && !editing && !running && (
-          <Models onOpenEditor={(format, template) => { setEditorFormat(format); setEditorTemplate(template); setEditorTexts(undefined); go('editor') }} />
+          <Suspense fallback={<p className="muted">Abrindo galeria…</p>}><ModelGallery onOpenEditor={(format, template) => { setStudioTool('foto'); setEditorFormat(format); setEditorTemplate(template); setEditorTexts(undefined); go('editor') }} /></Suspense>
         )}
         {section === 'automation' && !editing && !running && (<>
           <AutomationHub stats={stats} bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
@@ -293,7 +306,7 @@ function AppShellInner(props: { ctx: AccountContext }) {
           <Suspense fallback={<p className="muted">Abrindo automações…</p>}>
             <AutomationsPanel workspaceId={ctx.account.workspace.id} workspaceName={ctx.account.workspace.name} />
             <PostsPanel workspaceId={ctx.account.workspace.id}
-              onOpenEditor={(template, texts) => { setEditorFormat('vertical'); setEditorTemplate(template); setEditorTexts(texts); go('editor') }} />
+              onOpenEditor={(template, texts) => { setStudioTool('foto'); setEditorFormat('vertical'); setEditorTemplate(template); setEditorTexts(texts); go('editor') }} />
           </Suspense>
           <Overview stats={stats} workflows={workflows} executions={executions}
             bridgeRules={bridgeRules} bridgeEvents={bridgeEvents}
@@ -341,7 +354,7 @@ function AppShellInner(props: { ctx: AccountContext }) {
           </Suspense>
         )}
         {section === 'editor' && !editing && !running && (
-          <Suspense fallback={<p className="muted">Abrindo o editor de fotos…</p>}><PhotoEditorPanel key={`${editorFormat}-${editorTemplate ?? 'salvo'}-${JSON.stringify(editorTexts ?? {})}`} initialFormat={editorFormat} initialTemplate={editorTemplate} initialTexts={editorTexts} /></Suspense>
+          <Suspense fallback={<p className="muted">Abrindo o editor de fotos…</p>}><PhotoEditorPanel initialTool={studioTool} key={`${studioTool}-${editorFormat}-${editorTemplate ?? 'salvo'}-${JSON.stringify(editorTexts ?? {})}`} initialFormat={editorFormat} initialTemplate={editorTemplate} initialTexts={editorTexts} /></Suspense>
         )}
         {section === 'integrations' && !editing && !running && <Integrations />}
         {section === 'account' && !editing && !running && (
@@ -369,7 +382,7 @@ function AppShellInner(props: { ctx: AccountContext }) {
             }} />
         )}
         </div>
-        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW · VERSÃO 0.21.0-dev · MELHORIAS DEV</footer>
+        <footer>M O V A&nbsp; B U S I N E S S <span>·</span> MOVA FLOW STUDIO · PRÉVIA DE DESIGN</footer>
       </section>
       <nav className="mobile-nav" aria-label="Navegação principal no celular">
         {MOBILE_NAV.map((item) => {
@@ -389,42 +402,6 @@ function AppShellInner(props: { ctx: AccountContext }) {
       </nav>
     </main>
   )
-}
-
-function Models(props: { onOpenEditor: (format: 'vertical' | 'square', template?: string) => void }) {
-  const models = [
-    { format: 'vertical' as const, template: 'portfolio', name: 'Portfólio de móveis planejados', size: '1080 × 1350', detail: 'Layout MOVESCOLAR principal, com logo, título e cidade editáveis.' },
-    { format: 'square' as const, template: 'antes-depois', name: 'Antes e depois', size: '1080 × 1080', detail: 'Duas fotos lado a lado para mostrar a transformação.' },
-    { format: 'vertical' as const, template: 'promocoes', name: 'Promoções', size: '1080 × 1350', detail: 'Chamada forte com selo e texto editáveis.' },
-    { format: 'vertical' as const, template: 'depoimentos', name: 'Depoimentos de clientes', size: '1080 × 1350', detail: 'Foto do projeto com fala do cliente.' },
-    { format: 'vertical' as const, template: 'stories', name: 'Stories', size: '1080 × 1920', detail: 'Tela cheia para Stories, editável no Photo Studio.' },
-    { format: 'vertical' as const, template: 'natal', name: 'Natal', size: '1080 × 1350', detail: 'Boas festas da equipe, com a logo MOVESCOLAR.' },
-    { format: 'vertical' as const, template: 'black-friday', name: 'Black Friday', size: '1080 × 1350', detail: 'Oferta forte em fundo escuro.' },
-    { format: 'vertical' as const, template: 'dia-das-maes', name: 'Dia das Mães', size: '1080 × 1350', detail: 'Homenagem com tom suave.' },
-    { format: 'square' as const, template: 'produtos', name: 'Divulgação de produtos', size: '1080 × 1080', detail: 'Produto ou detalhe em destaque.' },
-  ]
-  return (<>
-    <section className="welcome models-welcome">
-      <p className="eyebrow">MODELOS DE EDIÇÃO</p>
-      <h2>Escolha um modelo e edite no Photo Studio.</h2>
-      <p>Modelos editáveis da MOVESCOLAR: foto, textos, cores, camadas e exportação PNG/JPG na aba Fotos. Presets de tipografia MOVESCOLAR clássico (criado-mudo) e amplo no editor, em Texto ou Modelos.</p>
-    </section>
-    <div className="model-grid">
-      {models.map((model) => (
-        <article className="flow-card model-card" key={model.template}>
-          <div className={`model-preview ${model.format}`} aria-hidden="true">
-            <span>MOVESCOLAR</span><i /><b>M</b><strong>{model.name.toUpperCase()}</strong>
-          </div>
-          <h2>{model.name}</h2>
-          <p className="muted">{model.detail}</p>
-          <p className="muted small">{model.size} · PNG/JPG pronto para postar</p>
-          <button type="button" className="btn btn-dark" onClick={() => props.onOpenEditor(model.format, model.template)}>
-            Usar este modelo
-          </button>
-        </article>
-      ))}
-    </div>
-  </>)
 }
 
 function AutomationHub(props: {
@@ -492,7 +469,7 @@ function More(props: {
         <p className="muted">Empresa ativa, pessoas, convites, papéis, MFA e importação local explícita.</p>
         <button type="button" className="btn" onClick={props.onOpenAccount}>Abrir conta e empresa</button></article>
       <article className="flow-card"><h2>Versão</h2>
-        <p className="muted">MOVA Flow 0.21.0-dev · Melhorias 18/12 · Fotos como tela principal após login · Montserrat na aba Fotos.</p></article>
+        <p className="muted">MOVA Flow Studio 0.23.0-dev · Nova dashboard e coleção marcenaria · Photo Studio e automações preservados.</p></article>
     </div>
   </>)
 }

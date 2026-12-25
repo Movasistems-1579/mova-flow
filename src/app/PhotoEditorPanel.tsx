@@ -10,7 +10,7 @@ import { clamp } from '../features/photoEditor/photoEditorModel.ts'
 import {
   ADJUSTMENT_LABELS, CROP_RATIOS, DEFAULT_ADJUSTMENTS, FILTERS, STUDIO_FORMATS, STUDIO_TEMPLATES,
   TYPOGRAPHY_PRESETS, applyCropRatio, applyTypographyPreset, duplicateLayer, layerId, moveLayer,
-  parseSavedProject, projectFromTemplate,
+  isCraftTemplate, parseSavedProject, projectFromTemplate,
   pushHistory, redoProject, serializeProject, studioFileName, undoProject,
   type Adjustments, type History, type StudioFormat, type StudioLayer, type StudioProject,
   type TypographyPresetId,
@@ -42,14 +42,14 @@ function downscaleDataUrl(image: HTMLImageElement) {
   return canvas.toDataURL('image/jpeg', 0.86)
 }
 
-export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square'; initialTemplate?: string; initialTexts?: Record<string, string> } = {}) {
+export function PhotoEditorPanel(props: { initialFormat?: StudioFormat; initialTemplate?: string; initialTexts?: Record<string, string>; initialTool?: Tool } = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const photoSlotRef = useRef<'main' | 'second'>('main')
   const pointersRef = useRef(new Map<number, { x: number; y: number }>())
   const dragRef = useRef<{ id: string; startX: number; startY: number; layerX: number; layerY: number; moved: boolean } | null>(null)
   const pinchRef = useRef<{ distance: number; zoom: number; width: number } | null>(null)
-  const [tool, setTool] = useState<Tool>('foto')
+  const [tool, setTool] = useState<Tool>(props.initialTool ?? 'foto')
   const [project, setProject] = useState<StudioProject>(() => {
     const saved = parseSavedProject(localStorage.getItem(SAVE_KEY))
     if (saved && !props.initialTemplate) return saved.project
@@ -295,7 +295,7 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
     </div>
   )
 
-  const presetPicker = (
+  const presetPicker = isCraftTemplate(project.templateId) ? <p className="hint">Este modelo tem composição e tipografia próprias. Selecione e edite cada camada de texto.</p> : (
     <div className="field">
       <label>Preset de tipografia e layout</label>
       <div className="studio-template-list">
@@ -312,7 +312,7 @@ export function PhotoEditorPanel(props: { initialFormat?: 'vertical' | 'square';
   return (
     <div className="photo-editor studio">
       <section className="panel photo-editor-intro">
-        <div><h2>MOVA Flow Photo Studio <span className="studio-dev">dev</span></h2>
+        <div><h2>Mesa de criação <span className="studio-dev">STUDIO</span></h2>
           <p className="muted">Editor profissional MOVESCOLAR. A foto fica neste aparelho, o projeto salva local e nada é publicado daqui.</p></div>
         <div className="actions wrap">
           <button type="button" className="btn" disabled={!history.past.length} onClick={undo}>Desfazer</button>
