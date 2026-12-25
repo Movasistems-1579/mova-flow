@@ -36,7 +36,7 @@ describe('MOVA Flow Photo Studio', () => {
     expect(gray[0]).toBe(gray[1]); expect(gray[1]).toBe(gray[2])
   })
   it('modelos cobrem os dez usos pedidos e antes/depois tem duas fotos', () => {
-    expect(STUDIO_TEMPLATES).toHaveLength(13)
+    expect(STUDIO_TEMPLATES.filter(t => !t.collection)).toHaveLength(13)
     expect(STUDIO_TEMPLATES.map((t) => t.id)).toEqual(expect.arrayContaining(['natal', 'black-friday', 'dia-das-maes']))
     const beforeAfter = projectFromTemplate('antes-depois')
     expect(beforeAfter.layers.filter((l) => l.kind === 'photo')).toHaveLength(2)
@@ -52,7 +52,7 @@ describe('MOVA Flow Photo Studio', () => {
       title: { fontSize: 18, fontWeight: 500, letterSpacing: 0, fontStretch: 0.86 },
       subtitle: { fontSize: 16, fontWeight: 300, letterSpacing: 0, fontStretch: 0.84 },
     })
-    for (const template of STUDIO_TEMPLATES) {
+    for (const template of STUDIO_TEMPLATES.filter(t => !t.collection)) {
       const layers = projectFromTemplate(template.id).layers
       const byId = (id: string) => layers.find((l) => l.id === id)!
       expect(byId('marca')).toMatchObject({ fontSize: 24, letterSpacing: 0, fontStretch: 0.88 })

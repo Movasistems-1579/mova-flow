@@ -1,0 +1,13 @@
+      Tests  112 passed (112)
+ℹ tests 20
+ℹ pass 20
+ℹ fail 0
+ℹ tests 53
+ℹ pass 53
+ℹ fail 0
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+✓ built in 1.00s
+
+PASS Chromium 6 modelos, 13 existentes, exportação PNG 1080×1350; 0 erros de JS. PASS também no HTML local isolado.
