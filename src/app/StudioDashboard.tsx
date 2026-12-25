@@ -8,6 +8,7 @@ type Props = {
   onModels: () => void
   onAutomation: () => void
   onExecutions: () => void
+  onCreative: () => void
 }
 const paths: Record<string, ReactNode> = {
   foto: <><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></>,
@@ -29,7 +30,7 @@ const tools: { id: StudioEntry; title: string; detail: string; type: string }[] 
   { id: 'antesdepois', title: 'Antes e depois', detail: 'Mostre a transformação', type: '05 / Comparativo' },
   { id: 'legenda', title: 'Legendas', detail: 'Prepare textos para divulgação', type: '06 / Texto' },
 ]
-export function StudioDashboard({ workspace, stats, onEditor, onModels, onAutomation, onExecutions }: Props) {
+export function StudioDashboard({ workspace, stats, onEditor, onModels, onAutomation, onExecutions, onCreative }: Props) {
   return <div className="studio-dashboard" aria-label="Dashboard MOVA Flow Studio">
     <section className="studio-hero">
       <div className="studio-hero-copy">
@@ -40,6 +41,7 @@ export function StudioDashboard({ workspace, stats, onEditor, onModels, onAutoma
           <button className="studio-primary" onClick={() => onEditor('foto')}><StudioIcon name="foto"/> Abrir estúdio <span>↗</span></button>
           <button className="studio-secondary" onClick={onModels}>Explorar modelos <span>→</span></button>
         </div>
+        <button className="studio-secondary" onClick={onCreative}>Oficina criativa <span>↗</span></button>
         <small>Trabalhe com suas fotos. A edição é local e a publicação permanece sob seu controle.</small>
       </div>
       <div className="studio-hero-art" aria-hidden="true">
@@ -64,8 +66,12 @@ export function StudioDashboard({ workspace, stats, onEditor, onModels, onAutoma
         <span className="studio-tool-arrow" aria-hidden="true">↗</span><strong>{tool.title}</strong><span className="studio-tool-detail">{tool.detail}</span>
       </button>)}</div>
     </section>
+    <section className="studio-operations creative-dashboard-link">
+      <div className="studio-ops-copy"><span>02 / OFICINA CRIATIVA</span><h2>Da marcenaria<br/>à apresentação.</h2><p>Portfólio, materiais, marca, comparativos, catálogo PDF e divulgação.</p><button onClick={onCreative} className="studio-primary">Abrir oficina criativa <span>↗</span></button></div>
+      <div className="studio-ops-metrics"><span>MOVA / CRIAÇÃO SOB MEDIDA</span><div className="studio-metric-row"><div><strong>07</strong><span>Ferramentas</span></div><div><strong>04</strong><span>Formatos de mídia</span></div><div><strong>01</strong><span>Marca por empresa</span></div></div></div>
+    </section>
     <section className="studio-operations">
-      <div className="studio-ops-copy"><span>02 / AUTOMAÇÃO</span><h2>Criação e operação.<br/>No mesmo lugar.</h2><p>Seus fluxos, a Ponte MOVA e as aprovações continuam disponíveis.</p><button onClick={onAutomation} className="studio-secondary">Abrir automação <span>→</span></button></div>
+      <div className="studio-ops-copy"><span>03 / AUTOMAÇÃO</span><h2>Criação e operação.<br/>No mesmo lugar.</h2><p>Seus fluxos, a Ponte MOVA e as aprovações continuam disponíveis.</p><button onClick={onAutomation} className="studio-secondary">Abrir automação <span>→</span></button></div>
       <div className="studio-ops-metrics"><span>ESTE APARELHO · DADOS LOCAIS</span><div className="studio-metric-row">
         <div><strong>{stats.active}</strong><span>Fluxos ativos</span></div>
         <div><strong>{stats.executions}</strong><span>Execuções</span></div>

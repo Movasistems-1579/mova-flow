@@ -24,7 +24,7 @@ function pickMime(): { mime: string; ext: string } {
 }
 
 /** slides: imagens já prontas (cada foto no modelo atual). Grava em tempo real (~ duração do vídeo). */
-export async function renderReel(slides: CanvasImageSource[], logo: HTMLImageElement | null, onProgress?: (p: number) => void): Promise<{ blob: Blob; ext: string }> {
+export async function renderReel(slides: CanvasImageSource[], logo: HTMLImageElement | null, onProgress?: (p: number) => void, brand?: {name:string; tagline:string}): Promise<{ blob: Blob; ext: string }> {
   const { mime, ext } = pickMime()
   const canvas = document.createElement('canvas'); canvas.width = REEL.width; canvas.height = REEL.height
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('Não foi possível preparar o vídeo.')
@@ -39,8 +39,8 @@ export async function renderReel(slides: CanvasImageSource[], logo: HTMLImageEle
       ctx.fillStyle = '#242424'; ctx.fillRect(0, 0, REEL.width, REEL.height)
       if (logo) { const s = 260; ctx.drawImage(logo, (REEL.width - s) / 2, REEL.height / 2 - s, s, s) }
       ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'
-      ctx.font = '500 44px Montserrat, sans-serif'; ctx.fillText('MOVESCOLAR', REEL.width / 2, REEL.height / 2 + 60)
-      ctx.font = '300 28px Montserrat, sans-serif'; ctx.fillText('Móveis sob medida · (79) 99924-9034', REEL.width / 2, REEL.height / 2 + 110)
+      ctx.font = '500 44px Montserrat, sans-serif'; ctx.fillText(brand?.name ?? 'MOVESCOLAR', REEL.width / 2, REEL.height / 2 + 60)
+      ctx.font = '300 28px Montserrat, sans-serif'; ctx.fillText(brand?.tagline ?? 'Móveis sob medida · (79) 99924-9034', REEL.width / 2, REEL.height / 2 + 110)
       return
     }
     drawSlide(slides[f.index], 1, f.zoom)
@@ -63,5 +63,8 @@ export async function renderReel(slides: CanvasImageSource[], logo: HTMLImageEle
     requestAnimationFrame(tick)
   })
   recorder.stop(); await done
-  return { blob: new Blob(chunks, { type: mime.split(';')[0] }), ext }
+  stream.getTracks().forEach(track=>track.stop())
+  const blob = new Blob(chunks, { type: mime.split(';')[0] })
+  if(!blob.size) throw new Error('Não foi possível gravar o vídeo neste navegador.')
+  return { blob, ext }
 }

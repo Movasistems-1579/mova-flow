@@ -11,6 +11,7 @@ import {
   editorIssues, makeStep, newId, parseKeyValues, stepLabels, toDefinition,
   type EditorStep, type StoredExecution, type StoredWorkflow, type WorkflowCategory,
 } from '../features/workflows/editorModel.ts'
+const CreativeStudioPanel = lazy(() => import('./CreativeStudioPanel').then(m=>({default:m.CreativeStudioPanel})))
 const ModelGallery = lazy(() => import('./ModelGallery.tsx').then(m=>({default:m.ModelGallery})))
 const BridgePanel = lazy(() => import('./BridgePanel.tsx').then((m) => ({ default: m.BridgePanel })))
 const PhotoEditorPanel = lazy(() => import('./PhotoEditorPanel.tsx').then((m) => ({ default: m.PhotoEditorPanel })))
@@ -26,7 +27,7 @@ import {
 } from '../lib/localStore.ts'
 import type { BridgeConnectionConfig, BridgeOutboundAction } from '../features/bridge/bridgeTransport.ts'
 
-type Section = 'home' | 'editor' | 'models' | 'automation' | 'more' | 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions' | 'workspaces' | 'account'
+type Section = 'creative' | 'home' | 'editor' | 'models' | 'automation' | 'more' | 'overview' | 'flows' | 'bridge' | 'integrations' | 'executions' | 'workspaces' | 'account'
 type PrimarySection = 'home' | 'editor' | 'models' | 'automation' | 'more'
 const SECTIONS: { id: PrimarySection; label: string }[] = [
   { id: 'home', label: 'Estúdio' },
@@ -36,7 +37,7 @@ const SECTIONS: { id: PrimarySection; label: string }[] = [
   { id: 'more', label: 'Mais' },
 ]
 const SECTION_TITLES: Record<Section, string> = {
-  home: 'Seu estúdio', editor: 'Editor criativo', models: 'Modelos', automation: 'Automação', more: 'Mais',
+  creative: 'Oficina criativa', home: 'Seu estúdio', editor: 'Editor criativo', models: 'Modelos', automation: 'Automação', more: 'Mais',
   overview: 'Automação', flows: 'Fluxos', bridge: 'Ponte MOVA', workspaces: 'Workspaces',
   integrations: 'Integrações', executions: 'Execuções', account: 'Conta e empresa',
 }
@@ -48,6 +49,7 @@ const MOBILE_NAV: { id: PrimarySection; label: string; icon: string }[] = [
   { id: 'more', label: 'Mais', icon: 'M5 12h.01M12 12h.01M19 12h.01' },
 ]
 function primarySection(section: Section): PrimarySection {
+  if (section === 'creative') return 'home'
   if (section === 'home' || section === 'editor' || section === 'models' || section === 'more') return section
   return 'automation'
 }
@@ -291,7 +293,8 @@ function AppShellInner(props: { ctx: AccountContext }) {
             <button type="button" className="btn" onClick={() => go('automation')}>← Automação</button>
           </div>
         )}
-        {section === 'home' && !editing && !running && <StudioDashboard workspace={ctx.account.workspace.name} stats={stats} onEditor={openStudioTool} onModels={() => go('models')} onAutomation={() => go('automation')} onExecutions={() => go('executions')} />}
+        {section === 'home' && !editing && !running && <StudioDashboard workspace={ctx.account.workspace.name} stats={stats} onEditor={openStudioTool} onModels={() => go('models')} onAutomation={() => go('automation')} onExecutions={() => go('executions')} onCreative={() => go('creative')} />}
+        {section === 'creative' && !editing && !running && <Suspense fallback={<p className="muted">Abrindo oficina…</p>}><CreativeStudioPanel key={ctx.account.workspace.id} workspaceId={ctx.account.workspace.id} workspaceName={ctx.account.workspace.name} readOnly={ctx.account.session.role === 'viewer'} /></Suspense>}
         {section === 'models' && !editing && !running && (
           <Suspense fallback={<p className="muted">Abrindo galeria…</p>}><ModelGallery onOpenEditor={(format, template) => { setStudioTool('foto'); setEditorFormat(format); setEditorTemplate(template); setEditorTexts(undefined); go('editor') }} /></Suspense>
         )}
@@ -466,7 +469,7 @@ function More(props: {
         <p className="muted">Empresa ativa, pessoas, convites, papéis, MFA e importação local explícita.</p>
         <button type="button" className="btn" onClick={props.onOpenAccount}>Abrir conta e empresa</button></article>
       <article className="flow-card"><h2>Versão</h2>
-        <p className="muted">MOVA Flow Studio 0.22.1-dev · Nova dashboard e coleção marcenaria · Photo Studio e automações preservados.</p></article>
+        <p className="muted">MOVA Flow Studio 0.23.0-dev · Nova dashboard e coleção marcenaria · Photo Studio e automações preservados.</p></article>
     </div>
   </>)
 }

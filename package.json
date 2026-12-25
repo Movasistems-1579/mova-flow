@@ -1,7 +1,7 @@
 {
   "name": "mova-flow",
   "private": true,
-  "version": "0.22.1-dev",
+  "version": "0.23.0-dev",
   "type": "module",
   "engines": {
     "node": ">=22.5.0"
