@@ -486,8 +486,8 @@ code{background:#ececea;color:var(--ink)}
 @media(max-width:680px){
   .studio-grid{gap:12px}.studio-controls{order:2}.studio-tools{grid-template-columns:repeat(4,1fr)}
   .studio-tools button{font-size:12px;padding:7px 3px}
-  .studio-mobile-tools{display:grid;grid-template-columns:repeat(7,1fr);position:sticky;bottom:74px;z-index:20;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:5px;box-shadow:0 10px 28px rgba(0,0,0,.14)}
-  .studio-mobile-tools button{min-height:46px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:10px;font-weight:500;padding:3px 1px}
+  .studio-mobile-tools{display:flex;overflow-x:auto;scrollbar-width:none;gap:4px;position:sticky;bottom:74px;z-index:20;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:5px;box-shadow:0 10px 28px rgba(0,0,0,.14)}
+  .studio-mobile-tools button{flex:0 0 auto;min-width:72px;min-height:46px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:12px;font-weight:500;padding:3px 10px}
   .studio-mobile-tools button.active{background:var(--ink);color:#fff}
   .studio-chip-grid{grid-template-columns:1fr 1fr}
 }

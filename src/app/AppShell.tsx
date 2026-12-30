@@ -452,7 +452,7 @@ function More(props: {
     </section>
     <div className="flow-grid more-grid">
       <article className="flow-card"><h2>Onde ficam os dados</h2>
-        <p className="muted">Fotos editadas ficam só neste aparelho. Nesta candidata dev, conta/empresa ficam em ambiente descartável local; produção e Ponte 0.15.1 não são tocadas.</p></article>
+        <p className="muted">Suas fotos e projetos ficam salvos só neste aparelho. Exporte o que for importante antes de limpar o navegador.</p></article>
       <article className="flow-card"><h2>Ponte MOVA</h2>
         <p className="muted">Gestão e Connect se falam pela ponte, com aprovação e registro. Mensagem real só sai depois das validações e da sua aprovação.</p>
         <button type="button" className="btn" onClick={props.onOpenBridge}>Abrir Ponte MOVA</button></article>
