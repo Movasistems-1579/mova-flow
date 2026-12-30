@@ -6,7 +6,7 @@ const ANON = 'sb_publishable_yfOxgZ625gWda8cyReucjQ_r9PfnuD_' // chave pública 
 const CHAVE = 'mova.id.sessao'
 const DONO = 'mova.id.flow.legado' // quem herdou os dados antigos deste aparelho
 
-export const movaIdAtivo = import.meta.env.PROD && import.meta.env.VITE_MOVA_ID !== '0'
+export const movaIdAtivo = import.meta.env.PROD && import.meta.env.VITE_MOVA_ID === '1'
 const h = { apikey: ANON, 'content-type': 'application/json' }
 interface Sessao { access_token: string; refresh_token: string; expires_at: number }
 const ler = (): Sessao | null => { try { return JSON.parse(localStorage.getItem(CHAVE) || 'null') } catch { return null } }
