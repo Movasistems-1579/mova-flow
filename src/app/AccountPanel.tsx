@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DevAccountService, type AccountSession, type AccountSnapshot } from '../features/auth/accountService.ts'
 import type { InviteRole } from '../features/auth/authCore.ts'
 import { applyLocalImport, previewLocalImport, type LocalImportPreview } from '../features/auth/dataOwnership.ts'
+import { movaIdAtivo, movaIdSair } from '../lib/movaId.ts'
 import type { PlanId, Role } from '../features/multiworkspace/multiworkspace.ts'
 
 const SNAPSHOT_KEY = 'mova-flow:v3:dev-account-snapshot'
@@ -44,7 +45,7 @@ export function AuthGate(props: { children: (ctx: AccountContext) => ReactNode }
   }
   const ctx = useMemo<AccountContext | null>(() => account ? {
     service, account, persist, setAccount,
-    logout: async () => { await service.logout(account.token); persist(); setAccountState(null) },
+    logout: async () => { if (movaIdAtivo) return movaIdSair(); await service.logout(account.token); persist(); setAccountState(null) },
   } : null, [account, service]) // eslint-disable-line react-hooks/exhaustive-deps
   // Prévia/produção: sem login. Conta local automática (só neste aparelho); a tela de login dev
   // só aparece com VITE_FLOW_DEV_LOGIN=1.
