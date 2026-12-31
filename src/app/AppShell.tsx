@@ -18,6 +18,8 @@ const PhotoEditorPanel = lazy(() => import('./PhotoEditorPanel.tsx').then((m) =>
 const WorkspacesPanel = lazy(() => import('./WorkspacesPanel.tsx').then((m) => ({ default: m.WorkspacesPanel })))
 const PostsPanel = lazy(() => import('./PostsPanel.tsx').then((m) => ({ default: m.PostsPanel })))
 const AutomationsPanel = lazy(() => import('./AutomationsPanel.tsx').then((m) => ({ default: m.AutomationsPanel })))
+import { movaIdAtivo } from '../lib/movaId.ts'
+import { enviarParaNuvem } from '../lib/nuvem.ts'
 import { AccountPanel, AuthGate, type AccountContext } from './AccountPanel.tsx'
 import type { BridgeEventRecord, BridgeRule } from '../features/bridge/bridgeModel.ts'
 import {
@@ -456,6 +458,7 @@ function More(props: {
       <article className="flow-card"><h2>Ponte MOVA</h2>
         <p className="muted">Gestão e Connect se falam pela ponte, com aprovação e registro. Mensagem real só sai depois das validações e da sua aprovação.</p>
         <button type="button" className="btn" onClick={props.onOpenBridge}>Abrir Ponte MOVA</button></article>
+      {movaIdAtivo && <NuvemCard />}
       <article className="flow-card"><h2>Backup local</h2>
         <p className="muted">Exporte fluxos, execuções e regras deste navegador (sem chave nem segredo) e importe em outro aparelho. Com login dev por convite; sessão fica só em memória e some ao recarregar.</p>
         <div className="actions wrap">
@@ -985,4 +988,15 @@ function Integrations() {
       ))}
     </div>
   </>)
+}
+
+function NuvemCard() {
+  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
+  return (
+    <article className="flow-card"><h2>Enviar meus dados para a nuvem</h2>
+      <p className="muted">Guarda seus fluxos e fichas de projeto na sua empresa do MOVA. As fotos continuam só neste aparelho por enquanto.</p>
+      <button type="button" className="btn" disabled={busy} onClick={() => { setBusy(true); setMsg(''); enviarParaNuvem().then((r) => setMsg(`Enviado: ${r.fluxos} fluxo(s) e ${r.projetos} projeto(s). ${r.fotosFicaramNoAparelho} foto(s) ficaram no aparelho.`)).catch((e: Error) => setMsg(e.message)).finally(() => setBusy(false)) }}>{busy ? 'Enviando…' : 'Enviar agora'}</button>
+      {msg && <p className="notice" role="status">{msg}</p>}
+    </article>
+  )
 }
