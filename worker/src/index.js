@@ -994,10 +994,60 @@ async function handleWebhook(request, env, source) {
   }, 202)
 }
 
+// --- Cérebro: indicadores agregados só de leitura (contrato CONNECT-FLOW-CONTRATO) ---
+// Roda ANTES de ensureSchema: sem DDL, sem seed, sem escrita. Só dono com sessão real.
+const CEREBRO_PATH = '/api/v1/cerebro/indicadores'
+function mesBrt(now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' })
+    .formatToParts(now).map((x) => [x.type, x.value]))
+  return `${p.year}-${p.month}`
+}
+// shortcut: BRT fixo em UTC-3 (Brasil sem horário de verão desde 2019); revisar se isso mudar.
+function limitesMesUtc(mes) {
+  const [y, m] = mes.split('-').map(Number)
+  const ini = new Date(Date.UTC(y, m - 1, 1, 3)); const fim = new Date(Date.UTC(y, m, 1, 3))
+  return [ini.toISOString(), fim.toISOString()]
+}
+export async function handleCerebro(request, env, now = new Date()) {
+  const falha = (status, error) => json(request, env, { ok: false, error }, status, { vary: 'Authorization, origin' })
+  if (request.method !== 'GET') return falha(405, 'Método não permitido.')
+  const url = new URL(request.url)
+  const extras = [...url.searchParams.keys()].filter((k) => k !== 'mes')
+  const mes = url.searchParams.get('mes') || ''
+  if (extras.length || url.searchParams.getAll('mes').length !== 1 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return falha(400, 'Parâmetros inválidos.')
+  if (rateLimitedMemory(request, 'cerebro', 30)) return falha(429, 'Muitas requisições.')
+  const ctx = await adminContext(request, { ...env, BRIDGE_LEGACY_ADMIN_KEY: '' }) // nunca chave legada
+  if (!ctx || ctx.via !== 'session') return falha(401, 'Sessão ausente ou inválida.')
+  if (ctx.role !== 'owner') return falha(403, 'Sem permissão.')
+  const atual = mesBrt(now)
+  if (mes !== atual) return falha(409, 'Mês diferente do vigente.')
+  const [ini, fim] = limitesMesUtc(mes)
+  try {
+    const t = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('events','outbox','mw_sessions','mw_members')").all()
+    if ((t.results || []).length !== 4) return falha(503, 'Origem indisponível.')
+    const ws = ctx.workspaceId
+    const [ev, ok, pend] = await Promise.all([
+      env.DB.prepare('SELECT COUNT(*) AS n FROM events WHERE workspace_id=? AND test=0 AND received_at>=? AND received_at<?').bind(ws, ini, fim).first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM outbox WHERE workspace_id=? AND test=0 AND status='confirmada' AND created_at>=? AND created_at<?").bind(ws, ini, fim).first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM outbox WHERE workspace_id=? AND test=0 AND status IN ('pendente','aguardando_retry','aguardando_destino','entregando')").bind(ws).first(),
+    ])
+    const ctx2 = await adminContext(request, { ...env, BRIDGE_LEGACY_ADMIN_KEY: '' }) // revalida vínculo antes de responder
+    if (!ctx2 || ctx2.workspaceId !== ws || mesBrt(new Date()) !== mes) return falha(409, 'Vínculo ou mês mudou.')
+    const n = (r) => Number(r?.n)
+    if (![ev, ok, pend].every((r) => Number.isInteger(n(r)))) return falha(503, 'Origem indisponível.')
+    return json(request, env, {
+      schemaVersion: 1, app: 'flow', scope: 'ponte_flow', tenantId: ws, subjectId: ctx.userId, period: mes,
+      timezone: 'America/Sao_Paulo', capturedAt: new Date().toISOString(),
+      metrics: { eventos_reais_mes: n(ev), entregas_reais_confirmadas_mes: n(ok), entregas_reais_pendentes: n(pend) },
+    }, 200, { 'cache-control': 'private, no-store', vary: 'Authorization, origin' })
+  } catch { return falha(503, 'Origem indisponível.') }
+}
+
 async function handle(request, env) {
   const url = new URL(request.url)
   const path = url.pathname.replace(/\/$/, '') || '/'
   if (request.method === 'OPTIONS') return preflightResponse(request, env)
+  if (path === CEREBRO_PATH) return handleCerebro(request, env)
   await ensureSchema(env)
 
   if (path === '/' || path === '/health') {
