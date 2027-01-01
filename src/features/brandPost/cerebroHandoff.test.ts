@@ -11,3 +11,6 @@ describe('ponte institucional Cérebro',()=>{
  it('mantém os rascunhos independentes, mesmo se uma entrada local estiver ilegível',()=>{const m=mem(),p=makeDraft(readHandoff(packet,id)!);const other='22345678-1234-4234-8234-123456789abc';expect(saveHandoff(m,'A',id,p)).toBe(true);expect(saveHandoff(m,'A',other,p)).toBe(true);expect(m.length).toBe(2);m.setItem(m.key(0)!,'corrompido');expect(listHandoffs(m,'A')).toEqual([{id:other,post:p}]);expect(saveHandoff(m,'A',id,p)).toBe(false)})
  it('falha sem fingir salvar ao esgotar armazenamento',()=>{const m=mem();m.setItem=()=>{throw Error('quota')};expect(saveHandoff(m,'A',id,makeDraft(readHandoff(packet,id)!))).toBe(false)})
 })
+describe('link móvel sem janela de origem',()=>{
+ it('aceita só hash de ticket limitado e sem parâmetros extras',async()=>{const {mobileTicket}=await import('./cerebroHandoff');const t='a'.repeat(120);expect(mobileTicket('#cerebro-mobile='+t)).toBe(t);for(const h of ['#cerebro-mobile=a','#cerebro-mobile='+t+'&x=1','#cerebro-mobile='+'a'.repeat(16001),'#cerebro-post='+id])expect(mobileTicket(h)).toBeNull()})
+})
