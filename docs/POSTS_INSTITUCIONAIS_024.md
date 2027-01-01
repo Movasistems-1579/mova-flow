@@ -1,0 +1,8 @@
+# MOVA Flow Studio 0.24.0-dev — Posts institucionais
+Candidata local e branch de desenvolvimento. Base main 11923745658bf4d7d29927c87c1b8209902f6f28. Não publicar antes do GO do proprietário.
+- Início → Posts institucionais: MOVA Sistemas e MOVESCOLAR, logos oficiais (MOVA do Central, MOVESCOLAR do próprio Flow), Montserrat local, temas claro/escuro e quatro modelos.
+- MOVESCOLAR inicia pelo novo modelo Assinatura institucional, sem fotografias, com o bege/grafite/laranja aprovado e ilustração geométrica original. O preset Portfólio autoral continua opcional: com foto real autorizada, fundo areia, marca laranja original, texto e CTA editáveis; conceitos IA recebem selo obrigatório na vitrine. Não inclui imagem real de clientes no código.
+- Feed 1080×1350, quadrado 1080×1080, Stories 1080×1920. PNG e legenda separados. Vídeo animado de 6 s sem música/áudio; MP4 quando disponível, WebM como fallback com indicação na extensão. Projeto JSON guarda somente os textos/configuração; foto e vídeo não são persistidos. Rascunhos das duas marcas permanecem independentes durante a sessão.
+- Texto do Cérebro por copiar/colar ou TXT local; foto do Cérebro por arquivo PNG. Não há comunicação automática cross-origin, integração de bancos, envio de mensagens ou publicação. Não anuncia funcionalidades não homologadas.
+- A revisão humana é obrigatória para exportar PNG, legenda ou vídeo; alteração invalida revisão. Textos longos que não cabem geram aviso e bloqueiam exportação, mas não edição. Sem alteração da Ponte, dados, login ou banco.
+- Prévia/exports comprovados em Chromium a 390 e 1440 px com rede externa bloqueada, dados de exemplo. Requer iPhone físico para validar MediaRecorder Safari.
