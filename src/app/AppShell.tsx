@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { StudioDashboard, StudioIcon, type StudioEntry } from './StudioDashboard.tsx'
+import {CEREBRO_ORIGIN,handoffNonce,isHandoffMessage,makeDraft,saveHandoff,type SavedHandoff} from '../features/brandPost/cerebroHandoff'
 import type { StudioFormat } from '../features/photoEditor/studioModel.ts'
 import {
   executeWorkflow, type ApprovalDecision, type ConditionOperator, type WaitMode, type WaitUnit,
@@ -79,6 +80,7 @@ export function AppShell() {
 function AppShellInner(props: { ctx: AccountContext }) {
   const { ctx } = props
   const [section, setSection] = useState<Section>('home')
+  const [receivedPost,setReceivedPost]=useState<(SavedHandoff&{workspaceId:string})|null>(null)
   const [studioTool, setStudioTool] = useState<StudioEntry>('foto')
   const [editorFormat, setEditorFormat] = useState<StudioFormat>('vertical')
   const [editorTemplate, setEditorTemplate] = useState<string | undefined>(undefined)
@@ -93,6 +95,32 @@ function AppShellInner(props: { ctx: AccountContext }) {
   const [runningId, setRunningId] = useState<string | null>(null)
   const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  useEffect(()=>{
+    const nonce=handoffNonce(window.location.hash), opener=window.opener as Window|null
+    if(!nonce||!opener||ctx.account.session.role==='viewer')return
+    let done=false
+    function receive(event:MessageEvent){
+      if(done)return
+      const packet=isHandoffMessage(event,opener,nonce!)
+      if(!packet)return
+      const post=makeDraft(packet)
+      const saved=saveHandoff(window.localStorage,ctx.account.workspace.id,packet.nonce,post)
+      done=true
+      clearInterval(ping);clearTimeout(expire)
+      window.removeEventListener('message',receive)
+      history.replaceState(null,'',location.pathname+location.search)
+      if(saved){setReceivedPost({id:packet.nonce,post,workspaceId:ctx.account.workspace.id});setSection('brandpost');setNotice('Rascunho do Cérebro salvo nesta empresa, ainda sem aprovação.')}
+      else setNotice('O rascunho não foi salvo: armazenamento cheio ou incompatível. O original permanece no Cérebro.')
+      opener!.postMessage({type:'mova.flow.result.v1',nonce,ok:saved},CEREBRO_ORIGIN)
+      window.opener=null
+    }
+    const ready=()=>opener.postMessage({type:'mova.flow.ready.v1',nonce},CEREBRO_ORIGIN)
+    window.addEventListener('message',receive)
+    const ping=window.setInterval(ready,500)
+    const expire=window.setTimeout(()=>{done=true;clearInterval(ping);window.removeEventListener('message',receive);setNotice('A transferência expirou. Volte ao Cérebro e tente novamente.')},60000)
+    ready()
+    return()=>{done=true;clearInterval(ping);clearTimeout(expire);window.removeEventListener('message',receive)}
+  },[ctx.account.workspace.id,ctx.account.session.role])
   useEffect(() => saveWorkflows(workflows), [workflows])
   useEffect(() => saveExecutions(executions), [executions])
   useEffect(() => saveBridgeRules(bridgeRules), [bridgeRules])
@@ -295,7 +323,7 @@ function AppShellInner(props: { ctx: AccountContext }) {
           </div>
         )}
         {section === 'home' && !editing && !running && <StudioDashboard workspace={ctx.account.workspace.name} stats={stats} onEditor={openStudioTool} onModels={() => go('models')} onAutomation={() => go('automation')} onExecutions={() => go('executions')} onCreative={() => go('creative')} onBrandPost={() => go('brandpost')} />}
-        {section === 'brandpost' && !editing && !running && <Suspense fallback={<p className="muted">Abrindo posts…</p>}><BrandPostPanel key={ctx.account.workspace.id} workspaceId={ctx.account.workspace.id} readOnly={ctx.account.session.role === 'viewer'} /></Suspense>}
+        {section === 'brandpost' && !editing && !running && <Suspense fallback={<p className="muted">Abrindo posts…</p>}><BrandPostPanel key={ctx.account.workspace.id+'-'+(receivedPost?.workspaceId===ctx.account.workspace.id?receivedPost.id:'')} initialPost={ctx.account.session.role!=='viewer'&&receivedPost?.workspaceId===ctx.account.workspace.id?receivedPost.post:undefined} workspaceId={ctx.account.workspace.id} readOnly={ctx.account.session.role === 'viewer'} /></Suspense>}
         {section === 'creative' && !editing && !running && <Suspense fallback={<p className="muted">Abrindo oficina…</p>}><CreativeStudioPanel key={ctx.account.workspace.id} workspaceId={ctx.account.workspace.id} workspaceName={ctx.account.workspace.name} readOnly={ctx.account.session.role === 'viewer'} /></Suspense>}
         {section === 'models' && !editing && !running && (
           <Suspense fallback={<p className="muted">Abrindo galeria…</p>}><ModelGallery onOpenEditor={(format, template) => { setStudioTool('foto'); setEditorFormat(format); setEditorTemplate(template); setEditorTexts(undefined); go('editor') }} /></Suspense>
