@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { StudioDashboard, StudioIcon, type StudioEntry } from './StudioDashboard.tsx'
-import {CEREBRO_ORIGIN,handoffNonce,isHandoffMessage,makeDraft,saveHandoff,type SavedHandoff} from '../features/brandPost/cerebroHandoff'
+import {CEREBRO_ORIGIN,handoffNonce,isHandoffMessage,makeDraft,saveHandoff,mobileTicket,redeemMobileTicket,type SavedHandoff} from '../features/brandPost/cerebroHandoff'
 import type { StudioFormat } from '../features/photoEditor/studioModel.ts'
 import {
   executeWorkflow, type ApprovalDecision, type ConditionOperator, type WaitMode, type WaitUnit,
@@ -81,6 +81,7 @@ function AppShellInner(props: { ctx: AccountContext }) {
   const { ctx } = props
   const [section, setSection] = useState<Section>('home')
   const [receivedPost,setReceivedPost]=useState<(SavedHandoff&{workspaceId:string})|null>(null)
+  const [mobileRequest]=useState(()=>({ticket:mobileTicket(window.location.hash),workspaceId:ctx.account.workspace.id}))
   const [studioTool, setStudioTool] = useState<StudioEntry>('foto')
   const [editorFormat, setEditorFormat] = useState<StudioFormat>('vertical')
   const [editorTemplate, setEditorTemplate] = useState<string | undefined>(undefined)
@@ -95,6 +96,20 @@ function AppShellInner(props: { ctx: AccountContext }) {
   const [runningId, setRunningId] = useState<string | null>(null)
   const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  useEffect(()=>{
+    const ticket=mobileRequest.ticket;if(!ticket)return
+    if(window.location.hash.startsWith('#cerebro-mobile='))history.replaceState(null,'',location.pathname+location.search)
+    if(ctx.account.session.role==='viewer'||ctx.account.workspace.id!==mobileRequest.workspaceId){setNotice('Recebimento indisponível nesta empresa ou perfil.');return}
+    let done=false;const controller=new AbortController();const timer=window.setTimeout(()=>controller.abort(),15000)
+    setNotice('Recebendo rascunho do Cérebro…')
+    void redeemMobileTicket(ticket,controller.signal).then(packet=>{
+      if(done)return
+      const post=makeDraft(packet),saved=saveHandoff(window.localStorage,ctx.account.workspace.id,packet.nonce,post)
+      if(saved){setReceivedPost({id:packet.nonce,post,workspaceId:ctx.account.workspace.id});setSection('brandpost');setNotice('Rascunho do Cérebro salvo nesta empresa, ainda sem aprovação.')}
+      else setNotice('Não foi possível salvar neste aparelho. O original permanece no Cérebro.')
+    }).catch(()=>{if(!done)setNotice('Link expirado ou conexão indisponível. Volte ao Cérebro e tente novamente.')}).finally(()=>clearTimeout(timer))
+    return()=>{done=true;controller.abort();clearTimeout(timer)}
+  },[mobileRequest,ctx.account.workspace.id,ctx.account.session.role])
   useEffect(()=>{
     const nonce=handoffNonce(window.location.hash), opener=window.opener as Window|null
     if(!nonce||!opener||ctx.account.session.role==='viewer')return

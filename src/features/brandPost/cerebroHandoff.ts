@@ -34,3 +34,16 @@ export function saveHandoff(store:Store,workspace:string,id:string,post:BrandPos
  }catch{return false}
 }
 export function handoffNonce(hash:string):string|null{const value=hash.match(/^#cerebro-post=([a-f0-9-]+)$/i)?.[1];return value&&uuid.test(value)?value:null}
+
+/** Ticket cifrado de vida curta; não contém texto legível e não depende de window.opener. */
+export function mobileTicket(hash:string):string|null{
+ const ticket=hash.match(/^#cerebro-mobile=([A-Za-z0-9_-]{50,16000})$/)?.[1]
+ return ticket||null
+}
+export async function redeemMobileTicket(ticket:string,signal:AbortSignal):Promise<Transfer>{
+ const r=await fetch(CEREBRO_ORIGIN+'/api/flow-draft/redeem',{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({ticket}),signal})
+ if(!r.ok)throw Error('Link inválido ou expirado. Volte ao Cérebro e tente novamente.')
+ const v:unknown=await r.json();const nonce=v&&typeof v==='object'&&'nonce'in v&&typeof v.nonce==='string'?v.nonce:''
+ const packet=readHandoff(v,nonce);if(!packet)throw Error('Rascunho inválido.')
+ return packet
+}
