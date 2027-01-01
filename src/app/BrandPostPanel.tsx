@@ -4,13 +4,14 @@ import '@fontsource/montserrat/latin-ext-500.css'
 import '@fontsource/montserrat/latin-700.css'
 import '@fontsource/montserrat/latin-ext-700.css'
 import {BRANDS,FORMATS,importPost,newPost,portfolioPost,signaturePost,parseCaption,validatePost,type BrandId,type BrandPost,type Layout,type PostFormat} from '../features/brandPost/brandPost'
+import {listHandoffs} from '../features/brandPost/cerebroHandoff'
 import {animatePost} from '../features/brandPost/postMotion'
 import {renderBrandPost,type Photo} from '../features/brandPost/renderPost'
 import {canvasBlob,download,importImage,loadImage} from '../features/creativeStudio/creativeExport'
 import './brandPost.css'
-export function BrandPostPanel({workspaceId,readOnly=false}:{workspaceId:string;readOnly?:boolean}){
- const [brand,setBrand]=useState<BrandId>('mova')
- const [drafts,setDrafts]=useState({mova:newPost('mova'),movescolar:signaturePost()})
+export function BrandPostPanel({workspaceId,readOnly=false,initialPost}:{workspaceId:string;readOnly?:boolean;initialPost?:BrandPost}){
+ const [brand,setBrand]=useState<BrandId>(initialPost?.brand||'mova')
+ const [drafts,setDrafts]=useState(()=>({...{mova:newPost('mova'),movescolar:signaturePost()},...(initialPost?{[initialPost.brand]:initialPost}:{})}))
  const p=drafts[brand]
  const [photos,setPhotos]=useState<Partial<Record<BrandId,Photo>>>({})
  const [source,setSource]=useState<Photo['source']|''>('')
@@ -40,10 +41,13 @@ export function BrandPostPanel({workspaceId,readOnly=false}:{workspaceId:string;
  async function exportMotion(){if(readOnly||rendering||busy||!reviewed||warnings.length||!last.current)return;setBusy(true);const frame=last.current;const b=brand;try{const result=await animatePost(frame,p.theme==='dark',v=>{if(alive.current)setNote('Gravando animação: '+Math.round(v*100)+'%')},p.brand==='movescolar'&&p.layout==='vitrine'&&p.theme==='light');if(alive.current){download(result.blob,b+'-post-animado.'+result.ext);setNote('Vídeo animado salvo, sem áudio. Nenhuma publicação.')}}catch(e){if(alive.current)setNote(String(e))}finally{if(alive.current)setBusy(false)}}
  const pass=!readOnly&&!busy&&!rendering&&reviewed&&!warnings.length
  const cta=BRANDS[brand].handle
+ const saved=readOnly?[]:listHandoffs(window.localStorage,workspaceId)
+ function openSaved(id:string){const item=saved.find(x=>x.id===id);if(!item||busy||readOnly)return;setBrand(item.post.brand);setDrafts(v=>({...v,[item.post.brand]:item.post}));setPhotos(v=>({...v,[item.post.brand]:undefined}));setReviewed(false);setNote('Rascunho original do Cérebro carregado. Revise antes de exportar.')}
  return <div className="brand-post" data-workspace={workspaceId}>
  <header className="bp-head"><div><span>FLOW STUDIO / DESIGN EDITORIAL</span><h2>Posts institucionais.</h2><p>Artes completas com a identidade da empresa. Escolha o modelo, edite o texto e baixe a imagem.</p></div><a className="bp-link" href="https://mova-cerebro-homologacao.sistemasmova.workers.dev/" target="_blank" rel="noopener noreferrer">Abrir MOVA Cérebro ↗</a></header>
  <div className="bp-workbench">
  <section id="bp-controls" className="bp-controls" aria-label="Configurações da arte">
+ {saved.length>0&&<label>Rascunhos recebidos do Cérebro<select aria-label="Rascunhos recebidos do Cérebro" disabled={busy} value="" onChange={e=>openSaved(e.target.value)}><option value="">Abrir um rascunho salvo</option>{saved.map(r=><option key={r.id} value={r.id}>{BRANDS[r.post.brand].name} · {r.post.title}</option>)}</select></label>}
  <div className="bp-steps"><span>01</span><h3>Marca e formato</h3></div>
  <div className="bp-brand-select">{(['mova','movescolar'] as const).map(b=><button key={b} disabled={readOnly||busy} className={b===brand?'bp-selected':''} aria-pressed={b===brand} onClick={()=>switchBrand(b)}>{BRANDS[b].name}</button>)}</div>
  <div className="bp-row"><label>Formato<select aria-label="Formato" value={p.format} disabled={readOnly} onChange={e=>change({format:e.target.value as PostFormat})}>{Object.keys(FORMATS).map(f=><option key={f} value={f}>{f==='feed'?'Feed · 4:5':f==='square'?'Quadrado · 1:1':'Stories · 9:16'}</option>)}</select></label><label>Estilo<select aria-label="Estilo" value={p.theme} disabled={readOnly} onChange={e=>change({theme:e.target.value as BrandPost['theme']})}><option value="dark">Escuro premium</option><option value="light">Claro editorial</option></select></label></div>
