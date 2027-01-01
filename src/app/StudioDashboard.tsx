@@ -9,6 +9,7 @@ type Props = {
   onAutomation: () => void
   onExecutions: () => void
   onCreative: () => void
+  onBrandPost: () => void
 }
 const paths: Record<string, ReactNode> = {
   foto: <><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></>,
@@ -30,7 +31,7 @@ const tools: { id: StudioEntry; title: string; detail: string; type: string }[] 
   { id: 'antesdepois', title: 'Antes e depois', detail: 'Mostre a transformação', type: '05 / Comparativo' },
   { id: 'legenda', title: 'Legendas', detail: 'Prepare textos para divulgação', type: '06 / Texto' },
 ]
-export function StudioDashboard({ workspace, stats, onEditor, onModels, onAutomation, onExecutions, onCreative }: Props) {
+export function StudioDashboard({ workspace, stats, onEditor, onModels, onAutomation, onExecutions, onCreative, onBrandPost }: Props) {
   return <div className="studio-dashboard" aria-label="Dashboard MOVA Flow Studio">
     <section className="studio-hero">
       <div className="studio-hero-copy">
@@ -41,6 +42,7 @@ export function StudioDashboard({ workspace, stats, onEditor, onModels, onAutoma
           <button className="studio-primary" onClick={() => onEditor('foto')}><StudioIcon name="foto"/> Abrir estúdio <span>↗</span></button>
           <button className="studio-secondary" onClick={onModels}>Explorar modelos <span>→</span></button>
         </div>
+        <button className="studio-secondary" onClick={onBrandPost}>Posts institucionais <span>↗</span></button>
         <button className="studio-secondary" onClick={onCreative}>Oficina criativa <span>↗</span></button>
         <small>Trabalhe com suas fotos. A edição é local e a publicação permanece sob seu controle.</small>
       </div>

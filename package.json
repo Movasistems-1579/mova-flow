@@ -1,7 +1,7 @@
 {
   "name": "mova-flow",
   "private": true,
-  "version": "0.23.0-dev",
+  "version": "0.24.0-dev",
   "type": "module",
   "engines": {
     "node": ">=22.5.0"
@@ -33,6 +33,6 @@
     "@vitejs/plugin-react": "4.7.0",
     "typescript": "5.7.3",
     "vite": "6.4.6",
-    "vitest": "3.2.7"
+    "vitest": "5.1.2"
   }
 }
