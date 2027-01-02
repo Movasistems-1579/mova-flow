@@ -287,7 +287,7 @@ const PAYLOAD_ALLOWLIST = new Set([
   'prova_ref', 'consentimento_em', 'contato_id', 'total_original',
   'canal_aprovacao', 'prazo_entrega', 'teste_sem_cliente_real',
 ])
-export function minimizePayload(data) {
+export function minimizePayload(data, envelope = null) {
   const out = {}
   if (!isRecord(data)) return out
   for (const [key, value] of Object.entries(data)) {
@@ -296,6 +296,9 @@ export function minimizePayload(data) {
     else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
     else if (typeof value === 'boolean' || value === null) out[key] = value
   }
+  // E-mail opcional somente para o envelope validado do orçamento aprovado.
+  const email = data.cliente_email;
+  if (envelope?.source === 'gestao' && envelope?.type === 'orcamento.aprovado' && typeof email === 'string' && email.length <= 200 && /^[^\s@,;<>\x00-\x1f\x7f]+@[^\s@,;<>\x00-\x1f\x7f]+\.[^\s@,;<>\x00-\x1f\x7f]+$/.test(email.trim()) && !/[\r\n]/.test(email)) out.cliente_email = email.trim();
   // Contrato canônico: base legal sempre na forma que o Connect reconhece;
   // descadastro em qualquer sinônimo vira descadastrado=true (nunca some).
   if (typeof out.base_legal === 'string') out.base_legal = normalizeLegalBasis(out.base_legal)
@@ -829,10 +832,16 @@ async function processDue(env, workspaceId = '') {
   return processed
 }
 
+// Não devolver endereço por APIs de auditoria; o encaminhamento interno usa data_json original.
+function semEmailAuditoria(v) {
+  if (Array.isArray(v)) return v.map(semEmailAuditoria);
+  if (!isRecord(v)) return v;
+  return Object.fromEntries(Object.entries(v).filter(([k])=>k!=='cliente_email').map(([k,x])=>[k,semEmailAuditoria(x)]));
+}
 function eventRow(row) {
   return {
     id: row.id, externalId: row.external_id, workspaceId: row.workspace_id, type: row.type,
-    source: row.source, status: row.status, payload: JSON.parse(row.payload_json),
+    source: row.source, status: row.status, payload: semEmailAuditoria(JSON.parse(row.payload_json)),
     result: row.result_json ? JSON.parse(row.result_json) : null, reason: row.reason,
     ruleId: row.rule_id, actionId: row.action_id, destination: row.destination,
     test: row.test === 1, occurredAt: row.occurred_at, receivedAt: row.received_at,
@@ -841,7 +850,7 @@ function eventRow(row) {
 function outboxRow(row) {
   return {
     id: row.id, actionId: row.action_id, destination: row.destination, workspaceId: row.workspace_id,
-    causedByEventId: row.caused_by, ruleId: row.rule_id, data: JSON.parse(row.data_json),
+    causedByEventId: row.caused_by, ruleId: row.rule_id, data: semEmailAuditoria(JSON.parse(row.data_json)),
     status: row.status, attempts: row.attempts, maxAttempts: row.max_attempts,
     nextAttemptAt: row.next_attempt_at, lastError: row.last_error,
     result: row.result_json ? JSON.parse(row.result_json) : null,
@@ -897,7 +906,7 @@ async function handleWebhook(request, env, source) {
     logEvent('workspace_not_allowed', { source: envelope.source, type: envelope.type })
     return json(request, env, { ok: false, error: 'Workspace não autorizado nesta ponte.' }, 403)
   }
-  envelope.data = applyValidatedOrigin(minimizePayload(envelope.data), envelope.source)
+  envelope.data = applyValidatedOrigin(minimizePayload(envelope.data, envelope), envelope.source)
   const existing = await env.DB.prepare('SELECT * FROM events WHERE workspace_id=? AND external_id=?').bind(envelope.workspaceId, envelope.id).first()
   if (existing) {
     return json(request, env, { ok: true, duplicate: true, event: eventRow(existing), message: 'Evento duplicado ignorado por idempotência; não executou de novo.' }, 200)
@@ -946,7 +955,7 @@ async function handleWebhook(request, env, source) {
   const destination = ACTION_DESTINATION[rule.actionId]
   // Regra nao redefine origem: o envelope validado vence qualquer
   // `origem = ...` do texto da regra (responsavel unico, Missao 4).
-  const actionData = { ...parseKeyValues(rule.actionValuesText), origem: envelope.source, evento: envelope.data }
+  const actionData = { ...parseKeyValues(rule.actionValuesText), origem: envelope.source, evento: destination === 'connect' && rule.actionId === 'connect.enviar_mensagem' ? envelope.data : semEmailAuditoria(envelope.data) }
   const outboxId = uid('act')
   const result = {
     ruleName: rule.name, actionId: rule.actionId, destination, test: testMode,
@@ -1192,3 +1201,4 @@ export default {
     ctx.waitUntil((async () => { await ensureSchema(env); await processDue(env); await purgeExpired(env) })().catch(() => logEvent('scheduled_error')))
   },
 }
+
