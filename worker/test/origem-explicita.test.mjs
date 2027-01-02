@@ -150,3 +150,17 @@ test('retry legado: outbox sem origem recebe a do evento registrado na entrega',
   assert.equal(delivered.data.origem, 'gestao')
   assert.equal(delivered.data.evento.origem, 'gestao')
 })
+
+test('email opcional passa ao Connect mas não aparece no retorno nem na auditoria',async()=>{
+ const env=makeEnv(); const key=await claim(env)
+ const res=await postTest(env,key,'gestao',envelope('orc-email-0001',{...LGPD_OK,cliente_email:'cliente@example.invalid'}))
+ assert.equal(res.status,202);const b=await res.json()
+ assert.equal(b.event.payload.cliente_email,undefined);assert.equal(b.outbox.data.evento.cliente_email,undefined)
+ env.BRIDGE_ENVIRONMENT='dev';env.BRIDGE_ALLOWED_DESTINATION_HOSTS='destino.exemplo.com';env.DEV_DESTINATION_URL_CONNECT='https://destino.exemplo.com'
+ const row=await env.DB.prepare('SELECT * FROM outbox').first()
+ assert.equal(JSON.parse(row.data_json).evento.cliente_email,'cliente@example.invalid')
+ let sent;const status=await attemptDelivery(env,row,async(url,init)=>{sent=JSON.parse(init.body);return new Response('{}',{status:200})})
+ assert.equal(status,'confirmada');assert.equal(sent.data.evento.cliente_email,'cliente@example.invalid')
+ const audit=await(await worker.fetch(new Request('https://bridge.test/events',{headers:{authorization:`Bearer ${key}`}}),env)).json()
+ assert.equal(audit.events[0].payload.cliente_email,undefined)
+})
