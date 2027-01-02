@@ -16,3 +16,12 @@ import {portfolioPost} from './brandPost'
 it('preset de portfólio possui identidade própria e não inventa obra ou especificação',()=>{const p=portfolioPost();expect(p.brand).toBe('movescolar');expect(p.theme).toBe('light');expect(p.layout).toBe('vitrine');expect(p.kicker).toContain('ARACAJU');expect(p.title).not.toBe(newPost('mova').title)})
 import {signaturePost} from './brandPost'
 it('assinatura institucional é independente de foto e usa a marca MOVESCOLAR',()=>{const p=signaturePost();expect(p.brand).toBe('movescolar');expect(p.layout).toBe('signature');expect(p.theme).toBe('light');expect(importPost(JSON.stringify(p),'movescolar')).toEqual(p);expect(validatePost(p)).toEqual([])})
+
+import {storyContentRect,applyBrandPreset} from './brandPost'
+it('enquadra uma arte 4:5 na região central do Story sem reduzir largura ou cortar a arte',()=>{
+ expect(storyContentRect()).toEqual({x:0,y:285,width:1080,height:1350})
+ const r=storyContentRect();expect(r.y).toBeGreaterThanOrEqual(250);expect(r.y+r.height).toBeLessThanOrEqual(1920-250)
+})
+it('preserva formato selecionado quando aplica assinatura ou portfólio',()=>{
+ for(const f of ['feed','story','square'] as const){const current={...newPost('movescolar'),format:f};for(const preset of [signaturePost(),portfolioPost()]){expect(applyBrandPreset(current,preset).format).toBe(f);expect(applyBrandPreset(current,preset).layout).toBe(preset.layout)}}
+})
