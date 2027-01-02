@@ -48,3 +48,8 @@ export function portfolioPost():BrandPost{
 
 /** Identidade institucional MOVESCOLAR, sem fotografia ou representação de obra. */
 export function signaturePost():BrandPost{return {...newPost('movescolar'),layout:'signature',theme:'light',kicker:'MÓVEIS SOB MEDIDA',title:'O espaço é seu.',accent:'A medida também.',subtitle:'Marcenaria sob medida para morar e trabalhar.',cta:'VAMOS DESENHAR O SEU ESPAÇO?',caption:'O espaço é seu. A medida também. Na MOVESCOLAR, desenvolvemos móveis sob medida para ambientes residenciais e comerciais. Projetos em Aracaju, Sergipe. Converse com a nossa equipe.'}}
+
+/** Story: zona central de 1350px, resguardando 285px acima/abaixo. */
+export function storyContentRect(){return {x:0,y:285,width:1080,height:1350}}
+/** Escolher uma direção artística não altera o tamanho já escolhido. */
+export function applyBrandPreset(current:BrandPost,preset:BrandPost):BrandPost{return {...preset,format:current.format}}
