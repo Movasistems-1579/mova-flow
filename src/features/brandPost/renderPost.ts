@@ -1,4 +1,4 @@
-import {BRANDS,fitText,postDimensions,type BrandPost} from './brandPost'
+import {BRANDS,fitText,postDimensions,storyContentRect,type BrandPost} from './brandPost'
 import {loadImage} from '../creativeStudio/creativeExport'
 type G=CanvasRenderingContext2D
 export type Photo={image:HTMLImageElement;source:'real'|'ai'}
@@ -16,6 +16,15 @@ function text(g:G,s:string,x:number,y:number,w:number,max:number,min:number,rows
  return {height:t.lines.length*lh,overflow:false}
 }
 export async function renderBrandPost(p:BrandPost,photo?:Photo|null):Promise<{canvas:HTMLCanvasElement;errors:string[]}>{
+ if(p.format==='story'){
+   const result=await renderBrandPost({...p,format:'feed'},photo);
+   const canvas=document.createElement('canvas');[canvas.width,canvas.height]=postDimensions('story');
+   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas indisponível.');
+   const rgb=result.canvas.getContext('2d')!.getImageData(0,0,1,1).data;
+   ctx.fillStyle=`rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;ctx.fillRect(0,0,canvas.width,canvas.height);
+   const r=storyContentRect();ctx.drawImage(result.canvas,r.x,r.y,r.width,r.height);
+   return {canvas,errors:result.errors};
+ }
  await document.fonts.load('700 64px Montserrat');await document.fonts.load('500 34px Montserrat');
  const canvas=document.createElement('canvas');const [W,H]=postDimensions(p.format);canvas.width=W;canvas.height=H;
  const context=canvas.getContext('2d');if(!context)throw Error('Canvas indisponível.');const g:G=context;
